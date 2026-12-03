@@ -138,8 +138,23 @@ describe("CityCombobox", () => {
 
     await user.type(screen.getByLabelText("Ciudad"), "va");
 
-    expect(await screen.findByText("No pudimos buscar ahora. Inténtalo nuevamente.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos buscar ciudades en este momento.");
     expect(screen.queryByText("No encontramos una ciudad con ese nombre.")).not.toBeInTheDocument();
+  });
+
+  it("'Reintentar' repite la misma búsqueda y muestra resultados si ahora responde", async () => {
+    searchCities.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ cities: [VALDIVIA] });
+    const user = userEvent.setup();
+    renderCombobox({ countryCode: "CL" });
+
+    await user.type(screen.getByLabelText("Ciudad"), "va");
+    await user.click(await screen.findByRole("button", { name: "Reintentar" }));
+
+    expect(searchCities).toHaveBeenCalledTimes(2);
+    expect(searchCities.mock.calls[1].slice(0, 2)).toEqual(["CL", "va"]);
+    expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("Ciudad"));
+    expect(await screen.findByRole("button", { name: "Valdivia, Región de Los Ríos" })).toBeInTheDocument();
   });
 
   it("editar una ciudad seleccionada limpia la selección y vuelve a exigir una opción válida", async () => {
