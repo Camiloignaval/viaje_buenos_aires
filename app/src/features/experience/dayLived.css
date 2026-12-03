@@ -1,9 +1,9 @@
 /* El Día Vivido: capa de composición editorial. No altera stores, rutas ni motor. */
 :root {
-  --didone: "Bodoni 72", Didot, "Bodoni MT", Georgia, serif;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --plaque: Copperplate, "Copperplate Gothic Light", "Times New Roman", serif;
-  --hand: "Segoe Script", "Snell Roundhand", "Bradley Hand", cursive;
+  --didone: "Bodoni 72", Didot, "Bodoni Moda Variable", "Bodoni MT", Georgia, serif;
+  --serif: "Iowan Old Style", "Source Serif 4 Variable", "Palatino Linotype", Palatino, Georgia, serif;
+  --plaque: Copperplate, Cinzel, "Copperplate Gothic Light", "Times New Roman", serif;
+  --hand: "Segoe Script", "Snell Roundhand", "Bradley Hand", "Dancing Script Variable", cursive;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* La identidad del Día Vivido es la NOCHE AZUL: contemporánea, no sepia antigua.

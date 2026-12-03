@@ -7,6 +7,17 @@ import { AlaiaOpening } from "@/features/opening/components/AlaiaOpening";
 import { AppProviders } from "@/providers/AppProviders";
 import { runBrandMigration } from "@/lib/brandMigration";
 import { router } from "./router";
+// Tipografía editorial autoalojada (sin CDN, funciona offline). Va en cada stack
+// DESPUÉS de la fuente de Apple que reemplaza: en iOS/macOS nada cambia; en
+// Android/Windows deja de caer a una serif genérica. El navegador solo descarga
+// un archivo si llega a usarlo, y por unicode-range solo el subset latino.
+import "@fontsource-variable/source-serif-4/wght.css";
+import "@fontsource-variable/source-serif-4/wght-italic.css";
+import "@fontsource-variable/bodoni-moda/wght.css";
+import "@fontsource-variable/bodoni-moda/wght-italic.css";
+import "@fontsource/cinzel/400.css";
+import "@fontsource/cinzel/600.css";
+import "@fontsource-variable/dancing-script/wght.css";
 import "@/styles/shell.css";
 
 // Banderas consistentes en Chromium/Windows; el font queda local, sin CDN en runtime.

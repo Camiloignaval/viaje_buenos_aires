@@ -80,8 +80,11 @@ export default defineConfig({
       injectManifest: {
         // El precache es el shell instalable, NO la biblioteca editorial. Las
         // imágenes de historias se guardan bajo demanda desde sw.ts.
-        globPatterns: ["**/*.{js,css,html,svg,webmanifest,ico}"],
+        // Las fuentes editoriales (solo subset latino) son parte del shell: sin
+        // ellas, offline la historia caería a una serif genérica.
+        globPatterns: ["**/*.{js,css,html,svg,webmanifest,ico}", "assets/*-latin-*.woff2"],
         globIgnores: [
+          "assets/*-latin-ext-*.woff2",
           // Studio no es la app instalable.
           "admin.html",
           // Export bruto de íconos: duplica assets ya curados bajo /icons.
