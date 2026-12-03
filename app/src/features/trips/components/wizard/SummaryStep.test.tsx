@@ -46,6 +46,17 @@ describe("SummaryStep", () => {
     expect(screen.getByText("Con equilibrio")).toBeInTheDocument();
   });
 
+  it("no repite la región cuando se llama igual que la ciudad", () => {
+    const lisboa: WizardData = {
+      ...FILLED,
+      country: { code: "PT", name: "Portugal" },
+      city: { ...FILLED.city!, id: "pt-1", name: "Lisboa", adminName: "Lisboa", countryCode: "PT", countryName: "Portugal" },
+    };
+    render(<SummaryStep data={lisboa} onEditStep={() => {}} onBack={() => {}} onBegin={() => {}} />);
+    expect(screen.getByText("Lisboa, Portugal")).toBeInTheDocument();
+    expect(screen.queryByText(/Lisboa, Lisboa/)).not.toBeInTheDocument();
+  });
+
   it("muestra las fechas en formato humano, nunca ISO crudo", () => {
     render(<SummaryStep data={FILLED} onEditStep={() => {}} onBack={() => {}} onBegin={() => {}} />);
     expect(

@@ -1,6 +1,7 @@
 import { describeDuration, firstDayHint, lastDayHint } from "../../lib/duration";
 import { formatHumanDateTime } from "../../lib/dateFormat";
 import { buildStorySentence } from "../../lib/storySentence";
+import { formatPlaceLabel } from "../../lib/placeLabel";
 import { companionLabel, reasonLabel, styleLabels, budgetStyleLabel } from "../../data/travelOptions";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import type { WizardData, WizardStep } from "./wizardData";
@@ -43,9 +44,7 @@ export function SummaryStep({ data, onEditStep, onBack, onBegin, submitError }: 
     travelBudgetStyle: data.travelBudgetStyle,
   });
 
-  const placeText = `${data.city?.name ?? ""}${data.city?.adminName ? `, ${data.city.adminName}` : ""}${
-    data.country ? `, ${data.country.name}` : ""
-  }`;
+  const placeText = formatPlaceLabel(data.city?.name, data.city?.adminName, data.country?.name);
   const datesText =
     data.startDateTime && data.endDateTime
       ? `${formatHumanDateTime(data.startDateTime)} → ${formatHumanDateTime(data.endDateTime)}${

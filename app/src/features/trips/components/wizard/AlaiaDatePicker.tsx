@@ -98,7 +98,7 @@ export function AlaiaDatePicker({
     <section className="datetime-selector-block">
       <p className="datetime-selector-label">{label}</p>
       <p className={`datetime-selector-value${value ? "" : " is-empty"}`}>
-        {value ? formatCalendarDate(value) : "Elegí una fecha"}
+        {value ? formatCalendarDate(value) : "Elige una fecha"}
       </p>
       <button
         ref={triggerRef}
@@ -114,7 +114,7 @@ export function AlaiaDatePicker({
       {open && (
         <AlaiaPickerDialog
           id={`${id}-dialog`}
-          title="Elegí la fecha"
+          title="Elige la fecha"
           onClose={() => setOpen(false)}
           initialFocusSelector={`[data-calendar-date="${focusedDate}"]`}
         >

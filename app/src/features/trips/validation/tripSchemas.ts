@@ -69,7 +69,7 @@ export const tripWizardSchema = z
     path: ["endDateTime"],
   })
   .refine((values) => values.travelBudgetStyle !== "defined" || values.travelBudget != null, {
-    message: "Indicá el monto y la moneda del presupuesto.",
+    message: "Indica el monto y la moneda del presupuesto.",
     path: ["travelBudget"],
   });
 

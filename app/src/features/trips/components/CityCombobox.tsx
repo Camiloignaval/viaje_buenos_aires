@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ComboboxField } from "@/components/inputs/ComboboxField";
 import { useDebouncedValue } from "@/components/inputs/useDebouncedValue";
 import { useCitySearch } from "../hooks/useCitySearch";
+import { formatPlaceLabel } from "../lib/placeLabel";
 import type { CityOption } from "../types";
 
 interface Props {
@@ -56,7 +57,7 @@ export function CityCombobox({ label, countryCode, value, onChange, autoFocus }:
       autoFocus={autoFocus}
       getOptionKey={(city) => city.id}
       getOptionLabel={(city) => city.name}
-      renderOption={(city) => `${city.name}${city.adminName ? `, ${city.adminName}` : ""}`}
+      renderOption={(city) => formatPlaceLabel(city.name, city.adminName)}
       onSelect={(city) => {
         setQuery(city.name);
         onChange(city);
