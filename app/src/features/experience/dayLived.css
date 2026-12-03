@@ -1528,6 +1528,19 @@ button.memory-lamina {
   min-height: calc(100dvh - 7rem);
 }
 
+/* Historias sin foto de portada (p. ej. recién generadas): la portadilla ocupa
+   la pantalla igual, pero centrada, para que se lea como una página de libro
+   y no como un hueco donde faltó la imagen. */
+.page-chapter-sealed .day-masthead:not(:has(.reference-lamina)) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.page-chapter-sealed .day-masthead:not(:has(.reference-lamina)) > .chapter-topbar {
+  margin-bottom: auto;
+}
+
 .sealed-line {
   margin: 0 auto 1rem;
   color: var(--ink-faint);
