@@ -96,13 +96,13 @@ Variables de entorno nuevas que harían falta: `ADMIN_NOTIFICATION_EMAIL` (ya ex
 
 ## 7. Estado tras la implementación (2026-12-03)
 
-Todo integrado en la rama . Tests: 532 de node + 1251 de Vitest en verde; typecheck y build OK.
+Todo integrado en la rama `chore/auditoria-ux-ui`. Tests: 532 de node + 1251 de Vitest en verde; typecheck y build OK.
 
 ### Cómo se crea ahora la historia de un viaje nuevo
 
 1. El viajero crea el viaje en el wizard (ahora con nombres, fecha especial y ritmo opcionales). Ve: "Estamos preparando su historia. Les avisaremos por correo cuando esté lista."
-2. Te llega un correo a  con el resumen, **el prompt completo** y el JSON del viaje (adjunto ). El enlace abre Studio con el viaje ya elegido.
-3. En  (Alaia Studio) eliges el viaje pendiente y tienes dos caminos:
+2. Te llega un correo a `ADMIN_NOTIFICATION_EMAIL` con el resumen, **el prompt completo** y el JSON del viaje (adjunto `trip-<id>.json`). El enlace abre Studio con el viaje ya elegido.
+3. En `/admin.html` (Alaia Studio) eliges el viaje pendiente y tienes dos caminos:
    - **Automático:** "Generar borrador con IA" (Claude). Al terminar, el JSON aparece en el editor.
    - **Manual:** "Copiar prompt", lo pegas en Claude o ChatGPT y pegas el JSON que devuelve.
 4. **Validar** → **Revisar recorridos**: Studio ubica en el mapa los lugares sin coordenadas, calcula los km de cada día y propone el orden óptimo (las comidas, reservas, traslados y atardeceres conservan su hora). "Aplicar orden sugerido" reordena ese día.
@@ -114,27 +114,27 @@ Todo integrado en la rama . Tests: 532 de node + 1251 de Vitest en verde; typech
 
 | Variable | Para qué |
 |---|---|
-|  | Dónde llega el correo con el brief |
-|  | Token para Studio (largo y aleatorio) |
-|  | Alternativa: emails con sesión que pueden usar Studio |
-|  | Origen permitido por CORS e invitaciones |
-|  | Endpoint legacy de historias (si falta, queda cerrado) |
-|  +  | Generación automática con Claude (opcionales: , , ) |
-|  | Protege el cron diario de notificaciones |
-| , ,  | Notificaciones push (ya existían) |
-|  +  | Correo cuando hay errores en producción (máx. 1 por error y hora) |
-|  | Ya existían; el Admin API debe estar habilitado. Opcional  |
-|  | Opcional, por defecto  |
+| `ADMIN_NOTIFICATION_EMAIL` | Dónde llega el correo con el brief |
+| `ADMIN_API_TOKEN` | Token para Studio (largo y aleatorio) |
+| `ADMIN_EMAILS` | Alternativa: emails con sesión que pueden usar Studio |
+| `APP_BASE_URL` | Origen permitido por CORS e invitaciones |
+| `ALAIA_ADMIN_PASSWORD` | Endpoint legacy de historias (si falta, queda cerrado) |
+| `ENABLE_AI_GENERATION=true` + `ANTHROPIC_API_KEY` | Generación automática con Claude (opcionales: `ALAIA_AI_MODEL`, `ALAIA_AI_EFFORT`, `ALAIA_AI_TIME_BUDGET_MS`) |
+| `CRON_SECRET` | Protege el cron diario de notificaciones |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Notificaciones push (ya existían) |
+| `OPERATIONS_ALERT_EMAIL` + `ENABLE_SYSTEM_ALERTS=true` | Correo cuando hay errores en producción (máx. 1 por error y hora) |
+| `CLOUDINARY_*` | Ya existían; el Admin API debe estar habilitado. Opcional `CLOUDINARY_TRIP_UPLOAD_PRESET` |
+| `ENABLE_TRIP_REQUEST_NOTIFICATIONS` | Opcional, por defecto `true` |
 
-**Plan de Vercel:**  funciona en Hobby con Fluid compute; una historia muy larga generada con IA puede necesitar Pro (subir a 800 s). En Hobby el cron corre 1 vez al día (13:00 UTC: cubre destinos entre UTC-6 y UTC+8); en Pro conviene cada hora.
+**Plan de Vercel:** `maxDuration: 300` funciona en Hobby con Fluid compute; una historia muy larga generada con IA puede necesitar Pro (subir a 800 s). En Hobby el cron corre 1 vez al día (13:00 UTC: cubre destinos entre UTC-6 y UTC+8); en Pro conviene cada hora.
 
 ### Pasos manuales en MongoDB Atlas
 
-- Borrar el índice viejo  de  (lo reemplaza ).
-- Si hay emails duplicados en  o , deduplicar: si no, los índices únicos no se crean (queda un aviso en logs).
+- Borrar el índice viejo `tripId_1_legacyId_1` de `memories` (lo reemplaza `trip_legacy_unique_partial`).
+- Si hay emails duplicados en `users` o `authCodes`, deduplicar: si no, los índices únicos no se crean (queda un aviso en logs).
 
 ### Pendiente
 
 - **Probar todo con backend real** (login, correos, Claude, Cloudinary, Nominatim, push): en local no hay backend; está cubierto con tests y mocks.
-- E2E en Firefox y WebKit: requiere  (Chromium sí se corre).
+- E2E en Firefox y WebKit: requiere `npx playwright install` (Chromium sí se corre).
 - Riesgos menores conocidos: dos syncs simultáneos pueden pisarse en Mongo; una foto subida justo cuando se borra su recuerdo puede quedar huérfana en Cloudinary.
