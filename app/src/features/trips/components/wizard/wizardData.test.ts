@@ -6,8 +6,12 @@ import {
   nextStepIndex,
   previousStepIndex,
   buildCreateTripInput,
+  companionsPatch,
+  isStepApplicable,
+  isValidTravelersCount,
   type WizardData,
 } from "./wizardData";
+import { MAX_EXPECTED_TRAVELERS } from "../../data/travelOptions";
 
 const AR: WizardData["country"] = { code: "AR", name: "Argentina" };
 const BA_CITY: WizardData["city"] = {
@@ -111,6 +115,52 @@ describe("nextStepIndex / previousStepIndex (saltan budgetAmount si no aplica)",
   it("volver desde context entra a budgetAmount si el estilo es 'defined'", () => {
     const data = { ...INITIAL_WIZARD_DATA, travelBudgetStyle: "defined" };
     expect(previousStepIndex(contextIndex, data)).toBe(budgetAmountIndex);
+  });
+});
+
+describe("compañía y cantidad de personas", () => {
+  const companionsIndex = WIZARD_STEPS.indexOf("companions");
+  const travelersIndex = WIZARD_STEPS.indexOf("travelers");
+
+  it("'Mi pareja' fija 2 personas y 'Solo yo' fija 1", () => {
+    expect(companionsPatch(INITIAL_WIZARD_DATA, "partner")).toEqual({ travelCompanions: "partner", expectedTravelers: 2 });
+    expect(companionsPatch(INITIAL_WIZARD_DATA, "solo")).toEqual({ travelCompanions: "solo", expectedTravelers: 1 });
+  });
+
+  it("para grupos propone un número editable sin pisar uno escrito a mano", () => {
+    expect(companionsPatch(INITIAL_WIZARD_DATA, "family").expectedTravelers).toBe(3);
+    expect(companionsPatch(INITIAL_WIZARD_DATA, "friends").expectedTravelers).toBe(3);
+    const typed = { ...INITIAL_WIZARD_DATA, travelCompanions: "friends", expectedTravelers: 6 };
+    expect(companionsPatch(typed, "family").expectedTravelers).toBe(6);
+    // Venir de "pareja" (2 fijo) no cuenta como número elegido a mano.
+    const fromPartner = { ...INITIAL_WIZARD_DATA, travelCompanions: "partner", expectedTravelers: 2 };
+    expect(companionsPatch(fromPartner, "friends").expectedTravelers).toBe(3);
+  });
+
+  it("salta '¿Cuántas personas?' para pareja y solo, en ambos sentidos", () => {
+    for (const companions of ["partner", "solo"]) {
+      const data = { ...INITIAL_WIZARD_DATA, ...companionsPatch(INITIAL_WIZARD_DATA, companions) };
+      const next = nextStepIndex(companionsIndex, data);
+      expect(WIZARD_STEPS[next]).not.toBe("travelers");
+      expect(next).toBeGreaterThan(travelersIndex);
+      expect(previousStepIndex(next, data)).toBe(companionsIndex);
+    }
+  });
+
+  it("mantiene el paso para grupos", () => {
+    const data = { ...INITIAL_WIZARD_DATA, ...companionsPatch(INITIAL_WIZARD_DATA, "family") };
+    expect(nextStepIndex(companionsIndex, data)).toBe(travelersIndex);
+    expect(isStepApplicable("travelers", data)).toBe(true);
+  });
+
+  it("travelers acepta solo enteros entre 1 y el máximo del servidor", () => {
+    expect(isValidTravelersCount(1)).toBe(true);
+    expect(isValidTravelersCount(MAX_EXPECTED_TRAVELERS)).toBe(true);
+    expect(isValidTravelersCount(0)).toBe(false);
+    expect(isValidTravelersCount(2.5)).toBe(false);
+    expect(isValidTravelersCount(MAX_EXPECTED_TRAVELERS + 1)).toBe(false);
+    expect(canAdvanceFrom("travelers", { ...INITIAL_WIZARD_DATA, expectedTravelers: 51 })).toBe(false);
+    expect(canAdvanceFrom("travelers", { ...INITIAL_WIZARD_DATA, expectedTravelers: 2.5 })).toBe(false);
   });
 });
 

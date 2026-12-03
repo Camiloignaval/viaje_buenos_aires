@@ -8,6 +8,8 @@ import {
   INITIAL_WIZARD_DATA,
   WIZARD_STEPS,
   canAdvanceFrom,
+  companionsPatch,
+  isStepApplicable,
   nextStepIndex,
   previousStepIndex,
   buildCreateTripInput,
@@ -32,15 +34,18 @@ import { StoryBeginning } from "./wizard/StoryBeginning";
 
 interface Props {
   onCancel: () => void;
+  /** Solo galería de estados y tests: arrancar con datos/paso ya avanzados. */
+  initialData?: Partial<WizardData>;
+  initialStep?: WizardStep;
 }
 
 // El primer encuentro de Alaia con una historia: una conversaciÃ³n por
 // pantalla (spec "Alaia"), nunca un formulario. El estado vive acÃ¡ arriba â€”
 // "volver" nunca pierde datos ya ingresados. Tras el resumen, una transiciÃ³n
 // narrativa (StoryBeginning) antes de abrir la historia reciÃ©n creada.
-export function CreateTripWizard({ onCancel }: Props) {
-  const [stepIndex, setStepIndex] = useState(0);
-  const [data, setData] = useState<WizardData>(INITIAL_WIZARD_DATA);
+export function CreateTripWizard({ onCancel, initialData, initialStep }: Props) {
+  const [stepIndex, setStepIndex] = useState(() => Math.max(0, initialStep ? WIZARD_STEPS.indexOf(initialStep) : 0));
+  const [data, setData] = useState<WizardData>(() => ({ ...INITIAL_WIZARD_DATA, ...initialData }));
   const [phase, setPhase] = useState<"wizard" | "beginning">("wizard");
   const create = useCreateTrip();
   const navigate = useNavigate();
@@ -65,8 +70,18 @@ export function CreateTripWizard({ onCancel }: Props) {
     setStepIndex((index) => nextStepIndex(index, data));
   }
 
+  // Atajo para pasos opcionales ("Omitir por ahora"): guarda y avanza en un
+  // solo gesto. Calcula el siguiente paso con los datos YA actualizados.
+  function advanceWith(patch: Partial<WizardData>) {
+    const nextData = { ...data, ...patch };
+    setData(nextData);
+    setStepIndex((index) => nextStepIndex(index, nextData));
+  }
+
   function goToStep(target: WizardStep) {
-    const index = WIZARD_STEPS.indexOf(target);
+    // "Personas" no existe como paso para pareja/solo: se edita desde compañía.
+    const resolved = isStepApplicable(target, data) ? target : target === "travelers" ? "companions" : target;
+    const index = WIZARD_STEPS.indexOf(resolved);
     if (index >= 0) setStepIndex(index);
   }
 
@@ -165,13 +180,14 @@ export function CreateTripWizard({ onCancel }: Props) {
           onChange={(accommodation) => update({ accommodation })}
           onBack={goBack}
           onNext={goNext}
+          onSkip={() => advanceWith({ accommodation: { type: "unknown" } })}
         />
       );
     case "companions":
       return (
         <CompanionsStep
           value={data.travelCompanions}
-          onChange={(travelCompanions) => update({ travelCompanions })}
+          onChange={(travelCompanions) => update(companionsPatch(data, travelCompanions))}
           onBack={goBack}
           onNext={goNext}
           canAdvance={canAdvance}

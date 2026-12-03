@@ -1,6 +1,7 @@
 import type { CountryOption } from "@/components/inputs/CountryCombobox";
 import type { CityOption, TripAccommodation } from "../../types";
 import type { CreateTripInput } from "../../api/tripsApi";
+import { MAX_EXPECTED_TRAVELERS } from "../../data/travelOptions";
 
 export interface WizardData {
   title: string;
@@ -55,10 +56,51 @@ export const WIZARD_STEPS = [
 
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
+// Compañías que ya dicen cuántas personas son: "Mi pareja" son dos y "Solo
+// yo" es una — preguntar "¿cuántas personas?" después sería redundante.
+const FIXED_TRAVELERS_BY_COMPANIONS: Record<string, number> = {
+  partner: 2,
+  solo: 1,
+};
+
+// Para grupos, una sugerencia editable (nunca impuesta) en el paso siguiente.
+const SUGGESTED_TRAVELERS_BY_COMPANIONS: Record<string, number> = {
+  family: 3,
+  friends: 3,
+  coworkers: 3,
+  other: 3,
+};
+
+export function hasFixedTravelers(companions: string | null): boolean {
+  return companions != null && companions in FIXED_TRAVELERS_BY_COMPANIONS;
+}
+
+/**
+ * Cambios a aplicar al elegir compañía. Pareja/solo fijan la cantidad; para
+ * grupos se propone un número solo si todavía no había uno elegido a mano
+ * (o si venía fijado por pareja/solo), para no pisar lo que ya escribieron.
+ */
+export function companionsPatch(data: WizardData, companions: string): Partial<WizardData> {
+  const fixed = FIXED_TRAVELERS_BY_COMPANIONS[companions];
+  if (fixed != null) return { travelCompanions: companions, expectedTravelers: fixed };
+
+  const keepCurrent = data.expectedTravelers != null && !hasFixedTravelers(data.travelCompanions);
+  return {
+    travelCompanions: companions,
+    expectedTravelers: keepCurrent ? data.expectedTravelers : (SUGGESTED_TRAVELERS_BY_COMPANIONS[companions] ?? null),
+  };
+}
+
+export function isValidTravelersCount(value: number | null | undefined): value is number {
+  return value != null && Number.isInteger(value) && value >= 1 && value <= MAX_EXPECTED_TRAVELERS;
+}
+
 // "budgetAmount" solo existe cuando eligieron "definir un presupuesto" en el
 // paso anterior — nunca se muestra ni se exige para los otros tres estilos.
-function isStepApplicable(step: WizardStep, data: WizardData): boolean {
+// "travelers" se salta cuando la compañía ya define la cantidad.
+export function isStepApplicable(step: WizardStep, data: WizardData): boolean {
   if (step === "budgetAmount") return data.travelBudgetStyle === "defined";
+  if (step === "travelers") return !hasFixedTravelers(data.travelCompanions);
   return true;
 }
 
@@ -98,7 +140,7 @@ export function canAdvanceFrom(step: WizardStep, data: WizardData): boolean {
     case "companions":
       return data.travelCompanions !== null;
     case "travelers":
-      return data.expectedTravelers != null && data.expectedTravelers >= 1;
+      return isValidTravelersCount(data.expectedTravelers);
     case "reason":
       return data.travelReason !== null;
     case "style":
