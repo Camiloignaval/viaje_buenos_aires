@@ -68,6 +68,27 @@
       #qr {
         margin-top: 1rem;
       }
+      input[type="text"].field,
+      select {
+        font: inherit;
+        padding: 0.4rem;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .success {
+        color: #2f7a4a;
+        font-size: 0.9rem;
+      }
+      .issues {
+        color: #b5473f;
+        font-size: 0.85rem;
+        font-family: monospace;
+        padding-left: 1.25rem;
+      }
+      .hint {
+        color: #666;
+        font-size: 0.85rem;
+      }
     </style>
   </head>
   <body>
@@ -75,7 +96,8 @@
     <p class="note">
       Esto no es la aplicación de Alaia ni un CMS. Esta herramienta interna
       valida el mismo contrato que consume el motor y exporta un JSON listo
-      para incorporarlo a un paquete editorial. No publica al catálogo.
+      para incorporarlo a un paquete editorial. Con un token de administración
+      también puede publicar una historia en un viaje concreto, sin redesplegar.
     </p>
 
     <fieldset>
@@ -98,6 +120,38 @@
       <p>El archivo fue validado. Descargalo para incorporarlo a su paquete editorial.</p>
       <input type="text" id="link-output" readonly />
       <p><button type="button" id="copy-button">Descargar JSON</button></p>
+    </fieldset>
+
+    <fieldset id="publish-panel">
+      <legend>Publicar en un viaje</legend>
+      <label>
+        Token de administración (se guarda solo en esta pestaña):
+        <input type="password" id="admin-token" autocomplete="off" />
+      </label>
+      <p class="hint">
+        Si tu sesión de Alaia está en ADMIN_EMAILS puedes dejarlo vacío.
+      </p>
+      <p><button type="button" id="load-trips-button">Ver viajes esperando su historia</button></p>
+      <label>
+        Viajes pendientes:
+        <select id="trip-select">
+          <option value="">— Elegir un viaje —</option>
+        </select>
+      </label>
+      <label>
+        Trip ID:
+        <input type="text" class="field" id="trip-id" placeholder="Id del viaje" />
+      </label>
+      <p><button type="button" id="copy-prompt-button">Copiar prompt</button></p>
+      <textarea id="prompt-output" rows="6" readonly placeholder="El prompt para la IA aparecerá aquí."></textarea>
+      <p class="hint">
+        Pega el prompt en Claude o ChatGPT, copia el JSON que devuelva en el
+        campo de arriba, valídalo y luego publícalo.
+      </p>
+      <p><button type="button" id="publish-trip-button">Publicar en este viaje</button></p>
+      <p class="success" id="publish-status"></p>
+      <p class="error" id="publish-error"></p>
+      <ul class="issues" id="publish-issues"></ul>
     </fieldset>
 
     <script type="module" src="/src/admin/adminView.js"></script>
