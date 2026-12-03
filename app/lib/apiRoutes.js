@@ -8,10 +8,19 @@ function lazyHandler(load) {
 }
 
 export const apiRoutes = Object.freeze([
+  { path: '/api/admin/media-upload', handler: lazyHandler(() => import('../routes/admin/media-upload.js')) },
   { path: '/api/admin/trips', handler: lazyHandler(() => import('../routes/admin/trips.js')) },
   {
     path: '/api/admin/trips/:tripId/brief',
     handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/brief.js')),
+  },
+  {
+    path: '/api/admin/trips/:tripId/draft',
+    handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/draft.js')),
+  },
+  {
+    path: '/api/admin/trips/:tripId/generate',
+    handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/generate.js')),
   },
   {
     path: '/api/admin/trips/:tripId/story',

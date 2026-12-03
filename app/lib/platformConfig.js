@@ -31,6 +31,11 @@ export function readBoolean(env, name, defaultValue = false) {
   return defaultValue;
 }
 
+function readPositiveInteger(env, name, defaultValue) {
+  const value = Number.parseInt(String(env[name] ?? '').trim(), 10);
+  return Number.isInteger(value) && value > 0 ? value : defaultValue;
+}
+
 export function buildPlatformConfig(env = process.env) {
   return {
     app: {
@@ -67,6 +72,16 @@ export function buildPlatformConfig(env = process.env) {
         .split(',')
         .map((email) => email.trim().toLowerCase())
         .filter(Boolean),
+    },
+    ai: {
+      // Solo se expone SI hay clave: el valor nunca sale de process.env (el SDK
+      // la recibe directo en lib/storyGeneration.js) para que no termine en logs.
+      hasAnthropicApiKey: Boolean(readString(env, 'ANTHROPIC_API_KEY', { defaultValue: '' })),
+      model: readString(env, 'ALAIA_AI_MODEL', { defaultValue: 'claude-sonnet-5-5' }),
+      effort: readString(env, 'ALAIA_AI_EFFORT', { defaultValue: 'medium' }),
+      // Presupuesto de tiempo por invocación: debe quedar por debajo del
+      // maxDuration de api/index.js en vercel.json (300 s).
+      timeBudgetMs: readPositiveInteger(env, 'ALAIA_AI_TIME_BUDGET_MS', 270_000),
     },
     flags: {
       enableFeedback: readBoolean(env, 'ENABLE_FEEDBACK', true),

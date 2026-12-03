@@ -9,6 +9,8 @@ import {
   publishTripStory,
   tripOptionLabel,
 } from './studioApi.js';
+import { mountStudioAi } from './studioAi.js';
+import { mountStudioMedia } from './studioMedia.js';
 
 const fileInput = document.getElementById('file-input');
 const jsonInput = document.getElementById('json-input');
@@ -177,4 +179,19 @@ publishTripButton.addEventListener('click', async () => {
   } finally {
     publishTripButton.disabled = false;
   }
+});
+
+// --- Borrador con IA y fotos (se montan al final: el cambio de viaje ya copió el id) ---
+mountStudioAi({
+  root: document.getElementById('ai-panel'),
+  tripIdInput,
+  tripSelect,
+  jsonInput,
+  getRequestOptions: requestOptions,
+});
+mountStudioMedia({
+  root: document.getElementById('media-panel'),
+  jsonInput,
+  tripIdInput,
+  getRequestOptions: requestOptions,
 });
