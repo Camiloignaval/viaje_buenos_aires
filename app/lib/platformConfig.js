@@ -49,6 +49,15 @@ export function buildPlatformConfig(env = process.env) {
       feedbackNotificationEmail: readString(env, 'FEEDBACK_NOTIFICATION_EMAIL', { defaultValue: '' }),
       operationsAlertEmail: readString(env, 'OPERATIONS_ALERT_EMAIL', { defaultValue: '' }),
     },
+    admin: {
+      // Token para el Studio / endpoints /api/admin/**. Vacío ⇒ solo ADMIN_EMAILS.
+      apiToken: readString(env, 'ADMIN_API_TOKEN', { defaultValue: '' }),
+      // Lista separada por comas de correos con sesión que actúan como admin.
+      emails: readString(env, 'ADMIN_EMAILS', { defaultValue: '' })
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean),
+    },
     flags: {
       enableFeedback: readBoolean(env, 'ENABLE_FEEDBACK', true),
       enableTransactionalEmails: readBoolean(env, 'ENABLE_TRANSACTIONAL_EMAILS', true),
@@ -56,6 +65,7 @@ export function buildPlatformConfig(env = process.env) {
       enableFeedbackNotifications: readBoolean(env, 'ENABLE_FEEDBACK_NOTIFICATIONS', true),
       enableSystemAlerts: readBoolean(env, 'ENABLE_SYSTEM_ALERTS', false),
       enableTripFailureAlerts: readBoolean(env, 'ENABLE_TRIP_FAILURE_ALERTS', false),
+      enableTripRequestNotifications: readBoolean(env, 'ENABLE_TRIP_REQUEST_NOTIFICATIONS', true),
       enableAiGeneration: readBoolean(env, 'ENABLE_AI_GENERATION', false),
       enableWeatherProvider: readBoolean(env, 'ENABLE_WEATHER_PROVIDER', false),
     },

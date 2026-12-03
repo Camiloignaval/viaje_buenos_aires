@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { ObjectId } from 'mongodb';
 import { createTripDocument } from './platformTrips.js';
 import { STORY_PROMPT_TEMPLATE, buildStoryBrief, buildStoryPrompt, calendarDays } from './storyRequests.js';
+import { storyRequestSummary } from './email/senders/sendStoryRequestEmail.js';
 
 const ownerId = new ObjectId();
 
@@ -76,6 +77,17 @@ test('buildStoryBrief reúne todos los datos del viaje y del owner', () => {
   assert.match(markdown, /\*\*Ritmo:\*\* Lento/);
   assert.match(markdown, /2000 EUR/);
   assert.match(markdown, /camilo@example\.com/);
+});
+
+test('storyRequestSummary resume el brief en líneas legibles para el correo', () => {
+  const summary = storyRequestSummary(buildStoryBrief(lisbonTrip(), { displayName: 'Camilo', email: 'c@example.com' }).json);
+  assert.equal(summary.destination, 'Lisboa, Portugal');
+  assert.equal(summary.dates, '2027-03-01 10:30 → 2027-03-04 18:00 (Europe/Lisbon)');
+  assert.equal(summary.days, 4);
+  assert.equal(summary.travelers, '2 · En pareja');
+  assert.equal(summary.occasion, 'Aniversario · 2027-03-02 · Diez años');
+  assert.equal(summary.budget, 'Presupuesto definido · 2000 EUR');
+  assert.equal(summary.owner, 'Camilo · c@example.com');
 });
 
 test('buildStoryBrief tolera viajes mínimos sin campos opcionales ni owner', () => {
