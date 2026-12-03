@@ -1,5 +1,7 @@
-import { MongoClient, ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
+import { getSharedMongoClient } from './mongodb.js';
 import { getPlatformConfig, requireConfigValue } from './platformConfig.js';
+import { ValidationError } from './platformErrors.js';
 
 export const PLATFORM_COLLECTIONS = Object.freeze({
   users: 'users',
@@ -22,26 +24,53 @@ export function isPlatformMongoConfigured() {
   return Boolean(getPlatformConfig().database.mongodbUri);
 }
 
-let clientPromise = null;
-
+// Mismo MongoClient que el resto del backend (ver lib/mongodb.js): una
+// conexión fallida no queda cacheada.
 function getClientPromise() {
-  if (!isPlatformMongoConfigured()) {
-    requireConfigValue('', 'MONGODB_URI');
+  return getSharedMongoClient(requireConfigValue(getPlatformConfig().database.mongodbUri, 'MONGODB_URI'));
+}
+
+// Índices de integridad. Idempotentes (createIndex no hace nada si ya existe),
+// memoizados por proceso y best-effort: si uno falla (p. ej. hay emails
+// duplicados previos y el único no puede crearse) se avisa y la app sigue.
+// `authCodes` guarda UN documento por email (request-code hace upsert por
+// email), así que el índice único es correcto.
+export const PLATFORM_INDEXES = Object.freeze([
+  { collection: PLATFORM_COLLECTIONS.users, key: { email: 1 }, options: { name: 'email_unique', unique: true } },
+  { collection: PLATFORM_COLLECTIONS.authCodes, key: { email: 1 }, options: { name: 'email_unique', unique: true } },
+  { collection: PLATFORM_COLLECTIONS.trips, key: { 'members.userId': 1 }, options: { name: 'members_userId' } },
+]);
+
+let platformIndexesPromise = null;
+
+export function ensurePlatformIndexes(db, { logger = console } = {}) {
+  if (!platformIndexesPromise) {
+    platformIndexesPromise = Promise.all(
+      PLATFORM_INDEXES.map(({ collection, key, options }) =>
+        Promise.resolve()
+          .then(() => db.collection(collection).createIndex(key, options))
+          .catch((error) => {
+            logger.warn(
+              `[platformMongo] No se pudo asegurar el índice ${collection}.${options.name}:`,
+              error?.message ?? error
+            );
+          })
+      )
+    ).then(() => undefined);
   }
-  if (!clientPromise) {
-    clientPromise = globalThis._alaiaPlatformMongoClientPromise;
-  }
-  if (!clientPromise) {
-    const client = new MongoClient(requireConfigValue(getPlatformConfig().database.mongodbUri, 'MONGODB_URI'));
-    clientPromise = client.connect();
-    globalThis._alaiaPlatformMongoClientPromise = clientPromise;
-  }
-  return clientPromise;
+  return platformIndexesPromise;
+}
+
+export function resetPlatformIndexesForTests() {
+  platformIndexesPromise = null;
 }
 
 export async function getPlatformDb() {
   const client = await getClientPromise();
-  return client.db();
+  const db = client.db();
+  // No se espera: la creación de índices no debe sumar latencia a la request.
+  void ensurePlatformIndexes(db);
+  return db;
 }
 
 export async function getPlatformCollection(name) {
@@ -56,7 +85,7 @@ export function toObjectId(value, fieldName = 'id') {
   if (typeof value === 'string' && ObjectId.isValid(value)) {
     return new ObjectId(value);
   }
-  throw new Error(`${fieldName} inválido.`);
+  throw new ValidationError(`${fieldName} inválido.`);
 }
 
 export const getUsersCollection = () => getPlatformCollection(PLATFORM_COLLECTIONS.users);

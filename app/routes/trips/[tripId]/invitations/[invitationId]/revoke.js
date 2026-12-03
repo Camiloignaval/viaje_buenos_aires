@@ -15,10 +15,10 @@ export default async function handler(req, res) {
   const tripId = req.query?.tripId;
   const invitationId = req.query?.invitationId;
 
-  const context = await requireTripRole(req, res, tripId, ['owner']);
-  if (!context) return;
-
   try {
+    const context = await requireTripRole(req, res, tripId, ['owner']);
+    if (!context) return;
+
     const result = await revokeInvitation({
       tripId,
       invitationId,

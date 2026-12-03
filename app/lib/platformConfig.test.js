@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildPlatformConfig, readBoolean, getPublicVersionInfo } from './platformConfig.js';
-import { ConfigurationError } from './platformErrors.js';
 
 test('buildPlatformConfig centraliza variables sin exponer secretos', () => {
   const config = buildPlatformConfig({
@@ -18,8 +17,25 @@ test('buildPlatformConfig centraliza variables sin exponer secretos', () => {
   assert.equal(config.flags.enableFeedback, true);
 });
 
-test('readBoolean rechaza flags inválidas', () => {
-  assert.throws(() => readBoolean({ ENABLE_FEEDBACK: 'quizas' }, 'ENABLE_FEEDBACK'), ConfigurationError);
+function withSilencedWarn(fn) {
+  const original = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    return { result: fn(), warnings };
+  } finally {
+    console.warn = original;
+  }
+}
+
+test('readBoolean con valor inválido avisa y usa el default (no tumba la API)', () => {
+  const { result, warnings } = withSilencedWarn(() => [
+    readBoolean({ ENABLE_FEEDBACK: 'quizas' }, 'ENABLE_FEEDBACK', true),
+    readBoolean({ ENABLE_FEEDBACK: 'quizas' }, 'ENABLE_FEEDBACK', false),
+  ]);
+  assert.deepEqual(result, [true, false]);
+  assert.equal(warnings.length, 1, 'avisa una sola vez por variable/valor');
+  assert.match(warnings[0], /ENABLE_FEEDBACK/);
 });
 
 test('getPublicVersionInfo solo devuelve metadatos seguros', () => {
@@ -33,8 +49,8 @@ test('ENABLE_WEATHER_PROVIDER queda apagado por defecto y solo acepta booleanos 
   assert.equal(buildPlatformConfig({ NODE_ENV: 'development' }).flags.enableWeatherProvider, false);
   assert.equal(buildPlatformConfig({ NODE_ENV: 'development', ENABLE_WEATHER_PROVIDER: 'true' }).flags.enableWeatherProvider, true);
   assert.equal(buildPlatformConfig({ NODE_ENV: 'test', ENABLE_WEATHER_PROVIDER: 'false' }).flags.enableWeatherProvider, false);
-  assert.throws(
-    () => buildPlatformConfig({ NODE_ENV: 'production', ENABLE_WEATHER_PROVIDER: 'approved' }),
-    ConfigurationError,
+  const { result } = withSilencedWarn(
+    () => buildPlatformConfig({ NODE_ENV: 'production', ENABLE_WEATHER_PROVIDER: 'approved' }).flags.enableWeatherProvider,
   );
+  assert.equal(result, false);
 });

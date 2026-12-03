@@ -2,6 +2,7 @@ import { ConfigurationError } from './platformErrors.js';
 
 const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
 const FALSE_VALUES = new Set(['0', 'false', 'no', 'off']);
+const warnedInvalidBooleans = new Set();
 
 function readString(env, name, { required = false, defaultValue = '' } = {}) {
   const value = env[name];
@@ -18,7 +19,16 @@ export function readBoolean(env, name, defaultValue = false) {
   const normalized = String(raw).trim().toLowerCase();
   if (TRUE_VALUES.has(normalized)) return true;
   if (FALSE_VALUES.has(normalized)) return false;
-  throw new ConfigurationError(`${name} debe ser booleano.`, { variable: name });
+  // Un flag mal escrito (p. ej. "si") NO debe tumbar toda la API: se avisa una
+  // vez por variable/valor y se usa el valor por defecto.
+  const warningKey = `${name}=${normalized}`;
+  if (!warnedInvalidBooleans.has(warningKey)) {
+    warnedInvalidBooleans.add(warningKey);
+    console.warn(
+      `[platformConfig] ${name}="${raw}" no es booleano válido (usa true/false/1/0/yes/no/on/off). Se usa el valor por defecto: ${defaultValue}.`
+    );
+  }
+  return defaultValue;
 }
 
 export function buildPlatformConfig(env = process.env) {

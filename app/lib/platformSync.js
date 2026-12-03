@@ -141,9 +141,39 @@ export function publicTripSyncState(state) {
   };
 }
 
-export async function ensureTripSyncIndexes({ tripStates, memories }) {
-  await Promise.all([
-    tripStates.createIndex({ tripId: 1 }, { unique: true }),
-    memories.createIndex({ tripId: 1, legacyId: 1 }, { unique: true }),
-  ]);
+// Índice único PARCIAL: `memories` comparte colección con documentos legacy
+// (sin tripId/legacyId) que con un índice único total chocaban entre sí
+// (todos indexados como {null, null}). Nombre explícito para no colisionar
+// con el índice viejo `tripId_1_legacyId_1`, que hay que borrar a mano en
+// Atlas si existe.
+export const TRIP_LEGACY_UNIQUE_INDEX = Object.freeze({
+  key: { tripId: 1, legacyId: 1 },
+  options: {
+    name: 'trip_legacy_unique_partial',
+    unique: true,
+    partialFilterExpression: { tripId: { $exists: true }, legacyId: { $exists: true } },
+  },
+});
+
+let tripSyncIndexesPromise = null;
+
+// Memoizado por proceso (una vez por cold start, no en cada /sync) y
+// best-effort: si Mongo rechaza el índice (p. ej. conflicto con el viejo), se
+// avisa y la sincronización sigue funcionando.
+export function ensureTripSyncIndexes({ tripStates, memories }, { logger = console } = {}) {
+  if (!tripSyncIndexesPromise) {
+    tripSyncIndexesPromise = Promise.all([
+      tripStates.createIndex({ tripId: 1 }, { unique: true }),
+      memories.createIndex(TRIP_LEGACY_UNIQUE_INDEX.key, TRIP_LEGACY_UNIQUE_INDEX.options),
+    ])
+      .then(() => undefined)
+      .catch((error) => {
+        logger.warn('[platformSync] No se pudieron asegurar los índices de sync:', error?.message ?? error);
+      });
+  }
+  return tripSyncIndexesPromise;
+}
+
+export function resetTripSyncIndexesForTests() {
+  tripSyncIndexesPromise = null;
 }

@@ -51,9 +51,15 @@ function matchCompiledRoute(pathname, compiledRoutes) {
     const match = route.matcher.exec(normalizedPathname);
     if (!match) continue;
 
-    const params = Object.fromEntries(
-      route.parameterNames.map((name, index) => [name, decodeURIComponent(match[index + 1])]),
-    );
+    let params;
+    try {
+      params = Object.fromEntries(
+        route.parameterNames.map((name, index) => [name, decodeURIComponent(match[index + 1])]),
+      );
+    } catch {
+      // `%E0%A4%A` y similares: URIError → 400, no 500 crudo.
+      return { invalid: true, path: route.path };
+    }
 
     return { handler: route.handler, params, path: route.path };
   }
@@ -91,12 +97,29 @@ function sendNotFound(res) {
   return res.end(JSON.stringify(body));
 }
 
+function sendJson(res, status, body) {
+  if (typeof res.status === 'function') {
+    return res.status(status).json(body);
+  }
+
+  res.statusCode = status;
+  res.setHeader?.('Content-Type', 'application/json; charset=utf-8');
+  return res.end(JSON.stringify(body));
+}
+
 export function createApiRouter(routes) {
   const compiledRoutes = compileRoutes(routes);
 
   return async function apiRouter(req, res) {
-    const match = matchCompiledRoute(requestPathname(req), compiledRoutes);
+    let pathname;
+    try {
+      pathname = requestPathname(req);
+    } catch {
+      return sendJson(res, 400, { error: 'Ruta API inválida' });
+    }
+    const match = matchCompiledRoute(pathname, compiledRoutes);
     if (!match) return sendNotFound(res);
+    if (match.invalid) return sendJson(res, 400, { error: 'Ruta API inválida' });
 
     Object.assign(req.query, match.params);
     return match.handler(req, res);

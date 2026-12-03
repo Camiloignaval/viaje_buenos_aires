@@ -12,6 +12,15 @@ import { isAlaiaBackendConfigured, getStoryPackagesCollection } from '../../lib/
 import { applyCors } from '../../lib/cors.js';
 import { loadStoryPackage, StoryPackageValidationError } from '../../src/story/storyPackage/storyPackage.js';
 
+// Comparación en tiempo constante. Se comparan los SHA-256 (mismo largo
+// siempre) para no filtrar el largo de la contraseña ni romper timingSafeEqual.
+export function isAdminPassword(received, expected) {
+  if (typeof received !== 'string' || typeof expected !== 'string' || !expected) return false;
+  const a = crypto.createHash('sha256').update(received).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
   if (!isAlaiaBackendConfigured()) {
@@ -19,13 +28,12 @@ export default async function handler(req, res) {
   }
 
   try {
-    const col = await getStoryPackagesCollection();
-
     if (req.method === 'GET') {
       const { storyId, token } = req.query || {};
-      if (!storyId || !token) {
+      if (typeof storyId !== 'string' || typeof token !== 'string' || !storyId || !token) {
         return res.status(400).json({ error: "Faltan 'storyId' y/o 'token'." });
       }
+      const col = await getStoryPackagesCollection();
       const doc = await col.findOne({ storyId, accessToken: token }, { projection: { _id: 0 } });
       if (!doc) {
         return res.status(404).json({ error: 'No existe esa historia con ese token.' });
@@ -35,8 +43,12 @@ export default async function handler(req, res) {
 
     if (req.method === 'POST') {
       const requiredPassword = process.env.ALAIA_ADMIN_PASSWORD;
+      // Falla CERRADO: sin contraseña configurada nadie puede publicar.
+      if (!requiredPassword) {
+        return res.status(503).json({ error: 'Publicación deshabilitada: falta configurar ALAIA_ADMIN_PASSWORD.' });
+      }
       const { password, storyPackage: rawStoryPackage } = req.body || {};
-      if (requiredPassword && password !== requiredPassword) {
+      if (!isAdminPassword(password, requiredPassword)) {
         return res.status(401).json({ error: 'Contraseña incorrecta.' });
       }
 
@@ -50,6 +62,7 @@ export default async function handler(req, res) {
         throw err;
       }
 
+      const col = await getStoryPackagesCollection();
       const existing = await col.findOne({ storyId: storyPackage.storyId });
       const accessToken = existing?.accessToken ?? crypto.randomUUID();
 
@@ -66,6 +79,6 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Método no permitido' });
   } catch (err) {
     console.error('api/alaia/story error:', err);
-    return res.status(500).json({ error: 'Error de servidor', detail: err.message });
+    return res.status(500).json({ error: 'Error de servidor' });
   }
 }

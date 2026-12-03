@@ -28,7 +28,7 @@ export default async function handler(req, res) {
 
   try {
     const { storyId, accessToken, image } = req.body || {};
-    if (!storyId || !accessToken) {
+    if (typeof storyId !== 'string' || typeof accessToken !== 'string' || !storyId || !accessToken) {
       return res.status(400).json({ error: "Faltan 'storyId' y/o 'accessToken'.", code: 'missing_fields' });
     }
     if (!image || typeof image !== 'string' || !image.startsWith('data:image/')) {
@@ -56,6 +56,6 @@ export default async function handler(req, res) {
     });
   } catch (err) {
     console.error('api/alaia/photo-upload error:', err.message);
-    return res.status(500).json({ error: 'No se pudo subir la imagen', code: 'upload_failed', detail: err.message });
+    return res.status(500).json({ error: 'No se pudo subir la imagen', code: 'upload_failed' });
   }
 }
