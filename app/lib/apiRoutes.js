@@ -32,7 +32,6 @@ export const apiRoutes = Object.freeze([
     path: '/api/context/weather',
     handler: lazyHandler(() => import('../routes/context/weather.js')),
   },
-  { path: '/api/diagnose-env', handler: lazyHandler(() => import('../routes/diagnose-env.js')) },
   { path: '/api/feedback', handler: lazyHandler(() => import('../routes/feedback.js')) },
   { path: '/api/health', handler: lazyHandler(() => import('../routes/health.js')) },
   { path: '/api/push/public-key', handler: lazyHandler(() => import('../routes/push/public-key.js')) },
@@ -58,11 +57,6 @@ export const apiRoutes = Object.freeze([
   {
     path: '/api/locations/cities',
     handler: lazyHandler(() => import('../routes/locations/cities.js')),
-  },
-  { path: '/api/memories', handler: lazyHandler(() => import('../routes/memories.js')) },
-  {
-    path: '/api/memories/:id',
-    handler: lazyHandler(() => import('../routes/memories/[id].js')),
   },
   { path: '/api/stories/base', handler: lazyHandler(() => import('../routes/stories/base.js')) },
   {
@@ -100,14 +94,9 @@ export const apiRoutes = Object.freeze([
     path: '/api/trips/:tripId/sync',
     handler: lazyHandler(() => import('../routes/trips/[tripId]/sync.js')),
   },
-  { path: '/api/upload', handler: lazyHandler(() => import('../routes/upload.js')) },
   {
     path: '/api/users/onboarding',
     handler: lazyHandler(() => import('../routes/users/onboarding.js')),
   },
   { path: '/api/version', handler: lazyHandler(() => import('../routes/version.js')) },
-  {
-    path: '/api/video-upload-signature',
-    handler: lazyHandler(() => import('../routes/video-upload-signature.js')),
-  },
 ]);
