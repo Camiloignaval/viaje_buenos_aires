@@ -174,7 +174,7 @@ export function InProgress() {
                   }
                   photoSpot={photoSpotByActivityId.get(entry.activity.id)}
                   companion={
-                    index === walkingIndex && contextualCompanion?.viewModel ? (
+                    index === walkingIndex && contextualCompanion?.viewModel && !view.bookMode ? (
                       <VisibleCompanionExperience
                         viewModel={contextualCompanion.viewModel}
                         observer={contextualCompanion.observer}

@@ -195,4 +195,18 @@ describe("ActiveTripHome", () => {
     expect(screen.getByText(/el viaje est.* ocurriendo ahora/i)).toBeInTheDocument();
     expect(container.querySelector(".active-trip-home-companion-moment")).toBeNull();
   });
+
+  it("un viaje terminado habla en pasado y abre el libro", () => {
+    renderInRouter(
+      <ActiveTripHome
+        trip={TRIP}
+        lifecycle="finished"
+        temporalState={{ kind: "memory", daysSinceEnd: 40 }}
+        to={tripUrl(TRIP.id)}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Abrir el libro" })).toHaveAttribute("href", "/experience?tripId=trip-1");
+    expect(screen.queryByText("Entrar al viaje")).not.toBeInTheDocument();
+    expect(screen.getByText("Lo que vivimos")).toBeInTheDocument();
+  });
 });

@@ -95,6 +95,9 @@ beforeEach(() => {
 
 describe("TripHomePage (Portada del viaje)", () => {
   it("READY: muestra el viaje y el CTA voluntario 'Entrar al viaje' → Experience", async () => {
+    // Antes del viaje: terminado, la portada invita a "Abrir el libro".
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-10T15:00:00.000Z"));
     const { demoStoryPackage } = await import("@/features/experience/data/demoStory");
     getTrip.mockResolvedValue({ trip: trip() });
     getStory.mockResolvedValue({ story: { storyId: "ba-2026", storyPackage: demoStoryPackage } });

@@ -117,6 +117,19 @@ describe("useProductiveAdaptiveJourney", () => {
     expect(events.map(({ kind }) => kind)).toContain("memory_persisted");
   });
 
+  it("se abstiene (silencio) cuando el viaje ya terminó: no compone clima ni moneda", async () => {
+    arrange(transient());
+    const later = "2026-11-20T12:00:00.000Z";
+    vi.setSystemTime(new Date(later));
+    mocks.useAdaptiveJourney.mockReturnValue({ logicalInstant: later, livingContext: { resolvedAt: later }, activities: [] });
+    const events: Array<{ kind: string }> = [];
+    const { result } = renderHook(() => useProductiveAdaptiveJourney({ ...source, observer: (event) => events.push(event) }));
+    await waitFor(() => expect(result.current.status).toBe("settled"));
+    expect(result.current.viewModel).toBeNull();
+    expect(mocks.composeFirstRealExperience).not.toHaveBeenCalled();
+    expect(events.map(({ kind }) => kind)).toContain("contextual_silence");
+  });
+
   it("degrades storage, composition and persistence failures to null silence", async () => {
     arrange(memoryResult());
     mocks.persistSemanticMemory.mockRejectedValue(new Error("offline"));
