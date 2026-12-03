@@ -8,7 +8,21 @@ import {
 } from '../../../../lib/platformStories.js';
 import { notifyTripStoryReady } from '../../../../lib/notifications/notificationService.js';
 import { loadStoryPackage, StoryPackageValidationError } from '../../../../src/story/storyPackage/storyPackage.js';
+import { storyRouteWarnings, tripStartPoint } from '../../../../src/story/route/routePlanner.js';
 import { requireAdmin } from '../../adminAuth.js';
+
+/**
+ * Avisos de recorrido (capítulos que se caminarían bastante menos reordenados).
+ * Informativos: nunca bloquean ni hacen fallar la publicación.
+ */
+export function publishRouteWarnings(storyPackage, trip) {
+  try {
+    return storyRouteWarnings(storyPackage, { start: tripStartPoint(trip) });
+  } catch (error) {
+    console.error('[admin] No se pudieron analizar los recorridos.', { error: error?.message ?? 'unknown' });
+    return [];
+  }
+}
 
 function readBody(req) {
   return typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body ?? {};
@@ -142,6 +156,7 @@ export function createAdminTripStoryHandler(dependencies = {}) {
         trip: { id: String(trip._id), baseStoryId: catalogId, storyStatus: STORY_STATUSES.ready, storyReadyAt: now },
         catalogId,
         notifications: { success: Boolean(notifications.success) },
+        routeWarnings: publishRouteWarnings(storyPackage, trip),
       });
     } catch (error) {
       return sendPlatformError(res, error);
