@@ -1,9 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DepartureStep } from "./DepartureStep";
 
 const noop = () => {};
+
+// El calendario abre en el mes actual: se fija el reloj en julio de 2026 para
+// que las aserciones sobre ese mes no dependan de la fecha real.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-07-10T12:00:00-04:00"));
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 function renderDeparture(value = "", minDateTime = "2026-07-18T09:30") {
   return render(

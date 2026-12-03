@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -58,6 +58,16 @@ function renderTripsPage() {
     </QueryClientProvider>,
   );
 }
+
+// Los fixtures describen Buenos Aires 2026 como viaje activo/próximo: se fija el
+// reloj antes del viaje para no depender de la fecha real. Solo se falsea Date.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-07-10T12:00:00-04:00"));
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 afterEach(() => {
   vi.clearAllMocks();
