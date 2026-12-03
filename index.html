@@ -7608,186 +7608,14 @@
         "use strict";
 
         /* ============================================================
-   BACKEND (Mongo + Cloudinary vía la API de /app)
+   GUARDADO LOCAL
    ============================================================
-   Esta guía es un archivo estático aparte de la mini app (carpeta /app),
-   así que para guardar de verdad las fotos, los checks y los videos en la
-   nube, necesita la URL pública donde quede desplegada esa app en Vercel.
-
-   Pega esa URL aquí abajo (sin "/" al final) una vez que la despliegues.
-   Mientras esté vacío, todo sigue funcionando igual, pero solo en este
-   navegador (localStorage) — nada se pierde, simplemente no queda en Mongo.
+   Esta guía es 100% local: los checks y el estado de los momentos para
+   grabar se guardan solo en este navegador (localStorage). Ya no se conecta
+   a la API de /app (los endpoints legacy /api/memories, /api/upload y
+   /api/video-upload-signature se eliminaron); los recuerdos del viaje viven
+   en la app Alaia.
 */
-        var API_BASE = "https://viaje-buenos-aires.vercel.app";
-
-        var apiAvailable = null;
-        function checkApi() {
-          if (apiAvailable !== null) return Promise.resolve(apiAvailable);
-          if (!API_BASE) {
-            apiAvailable = false;
-            return Promise.resolve(false);
-          }
-          return fetch(API_BASE + "/api/memories")
-            .then(function (r) {
-              apiAvailable = r.ok;
-              return apiAvailable;
-            })
-            .catch(function () {
-              apiAvailable = false;
-              return false;
-            });
-        }
-
-        function remoteGetAll() {
-          return fetch(API_BASE + "/api/memories").then(function (r) {
-            if (!r.ok) throw new Error("API no disponible");
-            return r.json();
-          });
-        }
-
-        function remoteUpsert(id, patch) {
-          return fetch(API_BASE + "/api/memories/" + encodeURIComponent(id), {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(patch),
-          }).then(function (r) {
-            if (!r.ok) throw new Error("API no disponible");
-            return r.json();
-          });
-        }
-
-        function remoteUploadImage(dataUrl, password) {
-          return fetch(API_BASE + "/api/upload", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ image: dataUrl, password: password }),
-          }).then(function (r) {
-            return r.json().then(function (body) {
-              if (!r.ok) {
-                var e = new Error(body.error || "No se pudo subir");
-                e.unauthorized = r.status === 401;
-                throw e;
-              }
-              return body; // {imageUrl, cloudinaryPublicId}
-            });
-          });
-        }
-
-        function remoteUploadVideo(file, password) {
-          return fetch(API_BASE + "/api/video-upload-signature", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ password: password }),
-          }).then(function (r) {
-            return r.json().then(function (sig) {
-              if (!r.ok) {
-                var e = new Error(sig.error || "No se pudo firmar la subida");
-                e.unauthorized = r.status === 401;
-                throw e;
-              }
-              var form = new FormData();
-              form.append("file", file);
-              form.append("api_key", sig.apiKey);
-              form.append("timestamp", sig.timestamp);
-              form.append("signature", sig.signature);
-              form.append("folder", sig.folder);
-              return fetch(
-                "https://api.cloudinary.com/v1_1/" +
-                  sig.cloudName +
-                  "/video/upload",
-                {
-                  method: "POST",
-                  body: form,
-                },
-              )
-                .then(function (cr) {
-                  return cr.json();
-                })
-                .then(function (result) {
-                  if (result.error)
-                    throw new Error(
-                      result.error.message || "No se pudo subir el video",
-                    );
-                  return {
-                    videoUrl: result.secure_url,
-                    cloudinaryPublicId: result.public_id,
-                  };
-                });
-            });
-          });
-        }
-
-        /* Modal simple de contraseña, igual criterio que la mini app: se valida en
-   el servidor (UPLOAD_PASSWORD); aquí solo se pide y se recuerda en la sesión. */
-        function getUploadPassword() {
-          var saved = sessionStorage.getItem("ba-upload-password");
-          if (saved !== null) return Promise.resolve(saved);
-          return new Promise(function (resolve) {
-            var overlay = document.createElement("div");
-            overlay.className = "modal-overlay";
-            overlay.innerHTML =
-              '<div class="modal-box" role="dialog" aria-modal="true">' +
-              "<h3>🔒 Contraseña para subir</h3>" +
-              '<p class="modal-hint">Para subir fotos o videos del viaje hace falta la contraseña compartida.</p>' +
-              '<input type="password" class="modal-input" placeholder="Contraseña">' +
-              '<div class="modal-actions">' +
-              '<button type="button" class="btn btn-ghost btn-sm" data-modal-cancel>Cancelar</button>' +
-              '<button type="button" class="btn btn-primary btn-sm" data-modal-confirm>Confirmar</button>' +
-              "</div>" +
-              "</div>";
-            document.body.appendChild(overlay);
-            var input = overlay.querySelector(".modal-input");
-            function close(value) {
-              overlay.remove();
-              resolve(value);
-            }
-            overlay
-              .querySelector("[data-modal-cancel]")
-              .addEventListener("click", function () {
-                close(null);
-              });
-            overlay
-              .querySelector("[data-modal-confirm]")
-              .addEventListener("click", function () {
-                var value = input.value.trim();
-                if (!value) return;
-                sessionStorage.setItem("ba-upload-password", value);
-                close(value);
-              });
-            overlay.addEventListener("click", function (e) {
-              if (e.target === overlay) close(null);
-            });
-            input.addEventListener("keydown", function (e) {
-              if (e.key === "Enter")
-                overlay.querySelector("[data-modal-confirm]").click();
-              if (e.key === "Escape") close(null);
-            });
-            input.focus();
-          });
-        }
-        function clearSavedPassword() {
-          sessionStorage.removeItem("ba-upload-password");
-        }
-        function unlockUploadPills() {
-          document
-            .querySelectorAll(".video-actions.locked, .photo-actions.locked")
-            .forEach(function (el) {
-              el.classList.remove("locked");
-            });
-        }
-        function lockPillIfNeeded(el) {
-          if (!sessionStorage.getItem("ba-upload-password"))
-            el.classList.add("locked");
-        }
-        function guardLockedPill(actions) {
-          actions.addEventListener("click", function (e) {
-            if (!actions.classList.contains("locked")) return;
-            e.preventDefault();
-            getUploadPassword().then(function (password) {
-              if (password !== null) unlockUploadPills();
-            });
-          });
-        }
 
         /* ============================================================
    DATOS
@@ -8177,52 +8005,13 @@
         /* ============================================================
    CHECKLIST
    ============================================================ */
-        function initChecklist(
-          containerId,
-          items,
-          storageKey,
-          doneMsgId,
-          remotePrefix,
-        ) {
+        function initChecklist(containerId, items, storageKey, doneMsgId) {
           var el = document.getElementById(containerId);
           if (!el) return;
           var saved = {};
           try {
             saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
           } catch (e) {}
-
-          // Si hay backend, el estado remoto manda (por si se marcó desde otro dispositivo).
-          if (remotePrefix) {
-            checkApi().then(function (ok) {
-              if (!ok) return;
-              remoteGetAll()
-                .then(function (all) {
-                  var changed = false;
-                  items.forEach(function (label, i) {
-                    var doc = all[remotePrefix + "-" + i];
-                    if (doc && !!doc.completed !== !!saved[i]) {
-                      saved[i] = !!doc.completed;
-                      changed = true;
-                    }
-                  });
-                  if (changed) {
-                    localStorage.setItem(storageKey, JSON.stringify(saved));
-                    el.querySelectorAll(".check-item").forEach(
-                      function (btn, i) {
-                        var checked = !!saved[i];
-                        btn.classList.toggle("checked", checked);
-                        btn.setAttribute(
-                          "aria-pressed",
-                          checked ? "true" : "false",
-                        );
-                      },
-                    );
-                    checkAllDone();
-                  }
-                })
-                .catch(function () {});
-            });
-          }
 
           items.forEach(function (label, i) {
             var item = document.createElement("button");
@@ -8239,16 +8028,6 @@
               saved[i] = checked;
               localStorage.setItem(storageKey, JSON.stringify(saved));
               checkAllDone();
-              if (remotePrefix) {
-                checkApi().then(function (ok) {
-                  if (ok)
-                    remoteUpsert(remotePrefix + "-" + i, {
-                      completed: checked,
-                      title: label,
-                      category: remotePrefix,
-                    }).catch(function () {});
-                });
-              }
             });
             el.appendChild(item);
           });
@@ -8269,7 +8048,6 @@
           CHECKLIST,
           "ba-checklist",
           "checklist-done-msg",
-          "guide-checklist",
         );
 
         /* ============================================================
@@ -8294,45 +8072,24 @@
             localStorage.setItem("ba-video-checklist", JSON.stringify(saved));
           }
 
-          var ACCEPTED_VIDEO_PREFIX = "video/";
-          var MAX_VIDEO_MB = 60;
-
-          // Junta el check "Grabar: ..." y el botón "Subir video" en un solo control.
+          // La guía ya no sube videos (era vía la API legacy, eliminada): solo
+          // marca el momento como grabado. Si quedó un video de antes guardado
+          // en este navegador, se sigue mostrando y se puede quitar.
           buttons.forEach(function (btn) {
             var idx = btn.getAttribute("data-video-index");
             var actions = document.createElement("div");
             actions.className = "video-actions";
             btn.parentNode.insertBefore(actions, btn);
             actions.appendChild(btn);
-            actions.insertAdjacentHTML(
-              "beforeend",
-              '<button type="button" class="video-upload-btn" data-video-upload-trigger="' +
-                idx +
-                '">🎬 Subir video</button>',
-            );
 
             var wrap = document.createElement("div");
             wrap.className = "video-upload-wrap";
             wrap.innerHTML =
-              '<input type="file" accept="video/*" data-video-upload-input="' +
-              idx +
-              '" hidden>' +
-              '<div class="video-upload-error" data-video-upload-error="' +
-              idx +
-              '" hidden></div>' +
               '<div class="video-preview-slot" data-video-preview="' +
               idx +
               '"></div>';
             actions.insertAdjacentElement("afterend", wrap);
           });
-
-          // Las píldoras arrancan "con candado" hasta que se ingresa la contraseña compartida.
-          document
-            .querySelectorAll(".video-actions")
-            .forEach(function (actions) {
-              lockPillIfNeeded(actions);
-              guardLockedPill(actions);
-            });
 
           function paintPreview(idx) {
             var slot = document.querySelector(
@@ -8390,92 +8147,11 @@
             saved[idx] = entry;
             persistLocal();
             paint();
-            checkApi().then(function (ok) {
-              if (ok)
-                remoteUpsert("guide-video-" + idx, {
-                  completed: entry.done,
-                  title: VIDEO_MOMENTS[idx],
-                  category: "guide-video",
-                }).catch(function () {});
-            });
           }
 
           buttons.forEach(function (btn) {
             btn.addEventListener("click", function () {
               toggleDone(btn.getAttribute("data-video-index"));
-            });
-          });
-
-          document
-            .querySelectorAll("[data-video-upload-trigger]")
-            .forEach(function (btn) {
-              btn.addEventListener("click", function () {
-                var idx = btn.getAttribute("data-video-upload-trigger");
-                document
-                  .querySelector('[data-video-upload-input="' + idx + '"]')
-                  .click();
-              });
-            });
-
-          document.body.addEventListener("change", function (e) {
-            var input = e.target.closest
-              ? e.target.closest("[data-video-upload-input]")
-              : null;
-            if (!input) return;
-            var idx = input.dataset.videoUploadInput;
-            var file = input.files[0];
-            var errorEl = document.querySelector(
-              '[data-video-upload-error="' + idx + '"]',
-            );
-            errorEl.hidden = true;
-            if (!file) return;
-
-            if (file.type.indexOf(ACCEPTED_VIDEO_PREFIX) !== 0) {
-              errorEl.textContent = "Eso no parece un video.";
-              errorEl.hidden = false;
-              return;
-            }
-            if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
-              errorEl.textContent =
-                "El video pesa más de " + MAX_VIDEO_MB + "MB.";
-              errorEl.hidden = false;
-              return;
-            }
-
-            checkApi().then(function (ok) {
-              if (!ok) {
-                errorEl.textContent =
-                  "Necesitás el backend desplegado (Vercel + Cloudinary) para subir videos — todavía no está configurado.";
-                errorEl.hidden = false;
-                return;
-              }
-              getUploadPassword().then(function (password) {
-                if (password === null) return;
-                errorEl.textContent = "Subiendo video...";
-                errorEl.hidden = false;
-                remoteUploadVideo(file, password)
-                  .then(function (result) {
-                    var entry = entryOf(idx);
-                    entry.videoUrl = result.videoUrl;
-                    entry.done = true;
-                    saved[idx] = entry;
-                    persistLocal();
-                    errorEl.hidden = true;
-                    paint();
-                    remoteUpsert("guide-video-" + idx, {
-                      completed: true,
-                      title: VIDEO_MOMENTS[idx],
-                      category: "guide-video",
-                      videoUrl: result.videoUrl,
-                      cloudinaryPublicId: result.cloudinaryPublicId,
-                    }).catch(function () {});
-                  })
-                  .catch(function (err) {
-                    if (err.unauthorized) clearSavedPassword();
-                    errorEl.textContent = err.message;
-                    errorEl.hidden = false;
-                  });
-              });
             });
           });
 
@@ -8490,42 +8166,6 @@
             saved[idx] = entry;
             persistLocal();
             paint();
-            checkApi().then(function (ok) {
-              if (ok)
-                remoteUpsert("guide-video-" + idx, {
-                  videoUrl: null,
-                  cloudinaryPublicId: null,
-                }).catch(function () {});
-            });
-          });
-
-          // Si hay backend, el estado remoto (hecho/no hecho + video) manda.
-          checkApi().then(function (ok) {
-            if (!ok) return;
-            remoteGetAll()
-              .then(function (all) {
-                var changed = false;
-                VIDEO_MOMENTS.forEach(function (label, i) {
-                  var doc = all["guide-video-" + i];
-                  if (!doc) return;
-                  var entry = entryOf(i);
-                  if (
-                    !!doc.completed !== !!entry.done ||
-                    (doc.videoUrl || null) !== entry.videoUrl
-                  ) {
-                    saved[i] = {
-                      done: !!doc.completed,
-                      videoUrl: doc.videoUrl || null,
-                    };
-                    changed = true;
-                  }
-                });
-                if (changed) {
-                  persistLocal();
-                  paint();
-                }
-              })
-              .catch(function () {});
           });
 
           paint();
@@ -8734,8 +8374,9 @@
    ============================================================ */
         var albumGrid = document.getElementById("album-grid");
         if (albumGrid) {
-          // Solo lectura: la guía ya no sube fotos. Si ya se subió desde la mini app
-          // (mismo id "foto-N"), se muestra la real; si no, un placeholder discreto.
+          // Solo lectura: la guía no sube fotos. `remote` (mapa "foto-N" → doc con
+          // imageUrl) queda como punto de extensión; hoy siempre es null y se
+          // muestra un placeholder discreto.
           function renderAlbum(remote) {
             albumGrid.innerHTML = ALBUM_PHOTOS.map(function (p, i) {
               var doc = remote ? remote["foto-" + (i + 1)] : null;
@@ -8781,15 +8422,9 @@
             }).join("");
           }
 
+          // Guía 100% local: el álbum muestra los placeholders (las fotos reales
+          // viven en la app Alaia).
           renderAlbum(null);
-          checkApi().then(function (ok) {
-            if (!ok) return;
-            remoteGetAll()
-              .then(function (all) {
-                renderAlbum(all);
-              })
-              .catch(function () {});
-          });
         }
 
         /* ============================================================
