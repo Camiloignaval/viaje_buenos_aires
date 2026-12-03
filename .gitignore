@@ -1,3 +1,6 @@
 .vercel
 .env*
 .atl/
+
+# Dependencias y cachés de herramientas (nunca se versionan)
+node_modules/
