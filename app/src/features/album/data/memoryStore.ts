@@ -26,16 +26,21 @@ function loadRaw(storyId: string, storage: KeyValueStorage): Memory[] {
   }
 }
 
-/** Guarda las Memorias. Si el storage no acepta la escritura, falla en silencio. */
+/**
+ * Guarda las Memorias. Nunca lanza (un storage lleno o en modo privado no rompe
+ * la experiencia), pero devuelve si la escritura se hizo: quien guarda algo que
+ * la persona escribió necesita saberlo para no borrarle lo que estaba escribiendo.
+ */
 function saveRaw(
   storyId: string,
   memories: Memory[],
   storage: KeyValueStorage,
-): void {
+): boolean {
   try {
     storage.setItem(memoriesKey(storyId), JSON.stringify(memories));
+    return true;
   } catch {
-    // Nunca romper la experiencia por un storage que no acepta escrituras.
+    return false;
   }
 }
 
@@ -53,8 +58,23 @@ export function createNoteMemory(
   chapterId: string,
   activityId: string | null,
   note: string,
-  { photos = [], storage = getDefaultStorage() }: CreateNoteMemoryOptions = {},
+  options: CreateNoteMemoryOptions = {},
 ): Memory {
+  return createNoteMemoryReporting(storyId, chapterId, activityId, note, options).memory;
+}
+
+/**
+ * Igual que `createNoteMemory`, pero informa si el recuerdo quedó guardado en el
+ * teléfono (`saved: false` ⇒ el storage rechazó la escritura: cuota llena, modo
+ * privado…). Así la UI conserva lo que la persona estaba escribiendo.
+ */
+export function createNoteMemoryReporting(
+  storyId: string,
+  chapterId: string,
+  activityId: string | null,
+  note: string,
+  { photos = [], storage = getDefaultStorage() }: CreateNoteMemoryOptions = {},
+): { memory: Memory; saved: boolean } {
   const memories = loadRaw(storyId, storage);
   const now = new Date().toISOString();
   const memory: Memory = {
@@ -71,8 +91,8 @@ export function createNoteMemory(
     updatedAt: now,
   };
   memories.push(memory);
-  saveRaw(storyId, memories, storage);
-  return memory;
+  const saved = saveRaw(storyId, memories, storage);
+  return { memory, saved };
 }
 
 /** Devuelve las Memorias de una historia. Oculta las archivadas salvo que se pida lo contrario. */
