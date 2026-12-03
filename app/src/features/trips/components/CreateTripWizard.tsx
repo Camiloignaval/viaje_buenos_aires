@@ -31,6 +31,7 @@ import { BudgetAmountStep } from "./wizard/BudgetAmountStep";
 import { ContextStep } from "./wizard/ContextStep";
 import { SummaryStep } from "./wizard/SummaryStep";
 import { StoryBeginning } from "./wizard/StoryBeginning";
+import "./wizard/createTripWizard.css";
 
 interface Props {
   onCancel: () => void;
@@ -43,7 +44,15 @@ interface Props {
 // pantalla (spec "Alaia"), nunca un formulario. El estado vive acÃ¡ arriba â€”
 // "volver" nunca pierde datos ya ingresados. Tras el resumen, una transiciÃ³n
 // narrativa (StoryBeginning) antes de abrir la historia reciÃ©n creada.
-export function CreateTripWizard({ onCancel, initialData, initialStep }: Props) {
+export function CreateTripWizard(props: Props) {
+  return (
+    <div className="create-trip-wizard">
+      <CreateTripWizardFlow {...props} />
+    </div>
+  );
+}
+
+function CreateTripWizardFlow({ onCancel, initialData, initialStep }: Props) {
   const [stepIndex, setStepIndex] = useState(() => Math.max(0, initialStep ? WIZARD_STEPS.indexOf(initialStep) : 0));
   const [data, setData] = useState<WizardData>(() => ({ ...INITIAL_WIZARD_DATA, ...initialData }));
   const [phase, setPhase] = useState<"wizard" | "beginning">("wizard");

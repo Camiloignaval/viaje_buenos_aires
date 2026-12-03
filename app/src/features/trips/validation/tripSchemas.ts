@@ -46,7 +46,7 @@ export const tripWizardSchema = z
     }),
     expectedTravelers: z.number().int().min(1).max(50, "La cantidad de personas es inválida."),
     travelReason: z.enum(
-      ["honeymoon", "birthday", "vacation", "celebration", "family_reunion", "work", "studies", "first_time"],
+      ["honeymoon", "birthday", "vacation", "celebration", "family_reunion", "work", "studies", "first_time", "anniversary", "other"],
       { error: "Cuéntanos qué los trae hasta aquí." },
     ),
     travelStyle: z

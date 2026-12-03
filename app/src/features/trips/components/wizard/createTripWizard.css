@@ -1,0 +1,49 @@
+/* ── Coreografía de entrada del wizard de creación ──────────────────────────
+   WizardShell usa la receta compartida alaia-reveal (1.2s por elemento con
+   retrasos escalonados), pensada para umbrales contemplativos. En el wizard
+   cada pregunta es una pantalla nueva: la pregunta debe llegar PRIMERO y en
+   menos de ~1s, y las acciones (que en la receta base no se animan y por eso
+   aparecían antes que la pregunta) entran al final, suaves.
+   Scoped a .create-trip-wizard .trips-page: no toca el onboarding ni la
+   transición StoryBeginning (.alaia-entrance), que conserva su pausa. */
+.create-trip-wizard {
+  display: contents;
+}
+
+.create-trip-wizard .trips-page .alaia-reveal {
+  animation-duration: 0.7s;
+}
+.create-trip-wizard .trips-page .alaia-reveal-1 {
+  animation-delay: 0s;
+}
+.create-trip-wizard .trips-page .alaia-reveal-2 {
+  animation-delay: 0.06s;
+}
+.create-trip-wizard .trips-page .alaia-reveal-3 {
+  animation-delay: 0.22s;
+}
+
+.create-trip-wizard .trips-page .trip-form-actions,
+.create-trip-wizard .trips-page .trips-page-content > .trip-form-cancel {
+  animation: alaia-reveal-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.36s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .create-trip-wizard .trips-page .alaia-reveal,
+  .create-trip-wizard .trips-page .trip-form-actions,
+  .create-trip-wizard .trips-page .trips-page-content > .trip-form-cancel {
+    animation: none;
+  }
+}
+
+/* Aviso de búsqueda de ciudades caída: mensaje + "Reintentar" bajo el campo. */
+.create-trip-wizard .city-search-retry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+}
+.create-trip-wizard .city-search-retry .trips-error {
+  margin: 0;
+}
