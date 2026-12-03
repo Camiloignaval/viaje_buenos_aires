@@ -22,12 +22,16 @@ function formatPoint(point) {
   return `${point.lat.toFixed(6).replace(/\.?0+$/, '')},${point.lng.toFixed(6).replace(/\.?0+$/, '')}`;
 }
 
+// Llegadas y traslados (aeropuerto, check-in) no son parte del paseo del día.
+const LOGISTICS = /log[ií]stica|llegada|traslado|aeropuerto|terminal/i;
+
 /** Paradas localizables del día, en orden: `{ id, query, point }`. */
 export function dayStops(chapter, storyPackage) {
   const places = placesIndex(storyPackage);
   const city = storyPackage?.metadata?.destination;
   const stops = [];
   for (const activity of chapter?.activities ?? []) {
+    if (LOGISTICS.test(activity.category ?? '')) continue;
     const point = activityCoordinates(activity, places);
     const place = activity.relatedPlaceId ? places.get(activity.relatedPlaceId) : null;
     const name = activity.location?.name ?? place?.location?.name ?? place?.name;

@@ -167,4 +167,7 @@ test('buildDayDirectionsUrl usa transporte si es largo y exige ≥ 2 paradas', (
   assert.equal(buildDayDirectionsUrl({ id: 'c', activities: [act('a', ALFAMA), { id: 'b', title: 'b' }] }, pkg), null);
   assert.equal(buildDayDirectionsUrl({ id: 'chapter-special', kind: 'epilogue', activities: far.activities }, pkg), null);
   assert.equal(dayStops(far, pkg).length, 3);
+  // La llegada o el traslado al aeropuerto no forman parte del paseo.
+  const withTransfer = { id: 'c', activities: [...far.activities, act('aeropuerto', { lat: 38.7742, lng: -9.1342 }, { category: 'traslado' })] };
+  assert.deepEqual(dayStops(withTransfer, pkg).map((stop) => stop.id), ['alfama', 'belem', 'lxf']);
 });
