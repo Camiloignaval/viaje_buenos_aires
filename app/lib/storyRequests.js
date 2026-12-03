@@ -45,13 +45,14 @@ Campos raíz obligatorios: storyId, schemaVersion, metadata, storyMood, unlockRu
     - "fixedTime": true cuando la hora no se puede mover (reserva con hora, entrada con horario, función, traslado). Si la hora es flexible, omite el campo.
     - "practical": { "estimatedDuration", "howToGetThere", "reservation", "weatherNote", "experienceTip" }, todos opcionales. "howToGetThere" es breve y parte de la parada anterior (ej. "10 min a pie desde el anterior", "Tranvía 28, unos 15 min"). "reservation" es texto ("Necesaria", "Recomendada", "No suele ser necesaria").
     - "relatedPlaceId" (opcional): el id de un lugar de "placesCatalog" cuando la actividad ocurre ahí.
-  - "suggestedMemories": 1 a 3 invitaciones suaves a guardar un recuerdo: { "id", "relatedActivityId", "type": "photo" | "video" | "note", "prompt" }.
+  - "suggestedMemories": 1 a 3 invitaciones suaves a guardar un recuerdo: { "id", "relatedActivityId" (opcional), "type": "photo" | "note", "prompt" }.
 - "specialChapter" (solo si el brief trae una ocasión especial): es el epílogo del viaje, no un día más. { "id": "chapter-special", "order": {{SPECIAL_ORDER}}, "title", "kind": "epilogue", "date": "{{SPECIAL_DATE}}", "unlockRule": { "requiresDateReached": true, "requiresPreviousChapterCompleted": false }, "breaksNarrativeRules": { "hasSchedule": false, "hasMap": false, "hasItinerary": false }, "copy": { "open", "close" }, "prompts": [...] }. La ocasión en sí se vive con delicadeza dentro del capítulo de su fecha; el epílogo la recuerda después. Cada prompt tiene "id", "label" y una de estas formas, sin otros valores:
   - Elegir una foto del viaje: { "type": "retrospective", "retrospectiveSource": "memory", "sourceCategory": "photo", "selectionPrompt" }.
   - Elegir un lugar: { "type": "retrospective", "retrospectiveSource": "place", "sourceCategory": "restaurants" | "cafes", "selectionPrompt" } (solo si "placesCatalog" trae lugares de esa categoría).
   - Escribir o guardar algo nuevo: { "type": "creation", "memoryType": "note" | "photo", "creationPrompt" }.
   Nunca una calificación ni un puntaje.
 - "placesCatalog" (opcional): { "restaurants": [...], "cafes": [...] } con { "id", "name", "priceLevel": "$".."$$$$", "relatedChapterId": "<capítulo donde aparece>", "location": { "name", "googleMapsUrl", "neighborhood", "coordinates" }, "recommendation" }.
+- "budget": { "currency": "<código ISO de la moneda local del destino, ej. EUR>" }.
 - "checklist" (opcional): [{ "id", "category", "label" }] — lo esencial para este viaje, sin alarmismo. "category" debe ser exactamente "Documentos", "Equipaje", "Apps instaladas" o "Dinero"; otras categorías no se muestran.
 - "baseCopy": { "welcomeMessage", "dailyOpenTemplate", "dailyCloseTemplate", "finalLetter" }. "finalLetter" se lee cuando el viaje terminó: una carta breve que invita a recordar, sin narrar lo que pasó.
 
