@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 import { registerSW } from "virtual:pwa-register";
 import { polyfillCountryFlagEmojis } from "country-flag-emoji-polyfill";
+import { z } from "zod";
 import { installGlobalErrorReporting } from "@/components/feedback/errorReporter";
 import { AlaiaOpening } from "@/features/opening/components/AlaiaOpening";
 import { AppProviders } from "@/providers/AppProviders";
@@ -26,6 +27,12 @@ import "@/styles/shell.css";
 if (import.meta.env.PROD) {
   installGlobalErrorReporting();
 }
+
+// CSP estricta (vercel.json, sin 'unsafe-eval'): zod sondea `new Function`
+// para su modo JIT y, aunque lo atrapa, el navegador reporta una violación
+// (y la reportaríamos como error). jitless evita el sondeo; la validación
+// es la misma.
+z.config({ jitless: true });
 
 // Banderas consistentes en Chromium/Windows; el font queda local, sin CDN en runtime.
 polyfillCountryFlagEmojis("Twemoji Country Flags", "/fonts/TwemojiCountryFlags.woff2");
