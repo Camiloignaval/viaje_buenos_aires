@@ -6,6 +6,7 @@ import {
   applyDayOrder,
   dayRouteKm,
   haversineKm,
+  isAnchoredActivity,
   isFixedActivity,
   normalizeCoordinates,
   optimizeDayOrder,
@@ -83,6 +84,22 @@ test('optimizeDayOrder deja en su lugar las fijas y las que no tienen coordenada
   // Antes de la cena (en Alfama) conviene Belém primero y terminar cerca.
   assert.deepEqual(result.order.slice(0, 2), ['belem', 'alfama']);
   assert.ok(result.afterKm <= result.beforeKm);
+});
+
+test('optimizeDayOrder no mueve comidas, noche ni atardeceres aunque ahorren km', () => {
+  assert.equal(isAnchoredActivity({ category: 'gastronomía' }), true);
+  assert.equal(isAnchoredActivity({ title: 'Atardecer en la Senhora do Monte' }), true);
+  assert.equal(isAnchoredActivity({ moment: 'Al caer la tarde, atardecer' }), true);
+  assert.equal(isAnchoredActivity({ category: 'cultura', title: 'Sé' }), false);
+  const activities = [
+    act('lxf', LXF),
+    act('almuerzo', BELEM, { category: 'gastronomía' }),
+    act('alfama', ALFAMA),
+    act('atardecer', GRACA, { title: 'Atardecer en Graça' }),
+  ];
+  const result = optimizeDayOrder(activities, { start: HOTEL });
+  assert.deepEqual(result.order, ['lxf', 'almuerzo', 'alfama', 'atardecer']);
+  assert.equal(result.changed, false);
 });
 
 test('optimizeDayOrder usa heurística (2-opt) con más de 7 movibles y nunca empeora', () => {

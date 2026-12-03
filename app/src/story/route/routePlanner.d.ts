@@ -50,6 +50,7 @@ export function haversineKm(a: Coordinates, b: Coordinates): number;
 export function placesIndex(storyPackage: StoryPackage | null | undefined): PlacesIndex;
 export function activityCoordinates(activity: Activity, places?: PlacesIndex): Coordinates | null;
 export function isFixedActivity(activity: Activity): boolean;
+export function isAnchoredActivity(activity: Activity): boolean;
 export function dayRouteKm(activities: readonly Activity[], options?: RouteOptions): number;
 export function optimizeDayOrder(activities: readonly Activity[], options?: RouteOptions): DayOrderResult;
 export function applyDayOrder<T extends Chapter>(chapter: T, order: readonly string[]): T;

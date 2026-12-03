@@ -76,6 +76,22 @@ export function isFixedActivity(activity) {
   return false;
 }
 
+// Momentos cuya hora tiene sentido propio aunque no esté reservada: comidas,
+// noche, llegadas/traslados y la luz (atardecer, amanecer). Reordenarlos por
+// distancia dejaría un "Atardecer" a las diez de la mañana.
+const TIME_BOUND_CATEGORY = /gastronom|comida|almuerzo|cena|desayuno|noche|llegada|traslado|log[ií]stica/i;
+const TIME_BOUND_MOMENT = /atardecer|amanecer|puesta de sol|anochecer|sunset|sunrise/i;
+
+/**
+ * Ancla del recorrido: no se mueve al optimizar. Incluye las fijas y las que
+ * dependen de la hora del día por su naturaleza (comidas, noche, luz).
+ */
+export function isAnchoredActivity(activity) {
+  if (isFixedActivity(activity)) return true;
+  if (TIME_BOUND_CATEGORY.test(activity?.category ?? '')) return true;
+  return TIME_BOUND_MOMENT.test(`${activity?.title ?? ''} ${activity?.moment ?? ''}`);
+}
+
 function pathKm(points) {
   let total = 0;
   for (let index = 1; index < points.length; index += 1) total += haversineKm(points[index - 1], points[index]);
@@ -173,7 +189,8 @@ function heuristicOrder(indices, points, left, right) {
 
 /**
  * Orden sugerido para minimizar lo caminado. Quedan en su lugar las actividades
- * fijas y las que no tienen coordenadas; las demás se reordenan solo dentro de
+ * ancladas (fijas, comidas, noche, atardecer: ver isAnchoredActivity) y las que
+ * no tienen coordenadas; las demás se reordenan solo dentro de
  * los tramos entre esas anclas. Devuelve `{ order, beforeKm, afterKm, changed }`
  * con `order` = ids de actividad en el nuevo orden.
  */
@@ -181,7 +198,7 @@ export function optimizeDayOrder(activities, { start, end, places } = {}) {
   const list = Array.isArray(activities) ? activities : [];
   const index = places ?? new Map();
   const points = list.map((activity) => activityCoordinates(activity, index));
-  const movable = list.map((activity, position) => Boolean(points[position]) && !isFixedActivity(activity));
+  const movable = list.map((activity, position) => Boolean(points[position]) && !isAnchoredActivity(activity));
   const startPoint = normalizeCoordinates(start);
   const endPoint = normalizeCoordinates(end);
   const result = list.map((_, position) => position);
@@ -237,8 +254,8 @@ function minutesOf(timeWindow) {
 }
 
 /**
- * Reordena las actividades de un capítulo según `order` (ids). Las fijas conservan
- * su hora; las horas (`timeWindow`) del resto se reparten en orden cronológico
+ * Reordena las actividades de un capítulo según `order` (ids). Las fijas no
+ * pueden moverse; las ancladas conservan su hora; las horas (`timeWindow`) del resto se reparten en orden cronológico
  * sobre la nueva secuencia. Si una actividad cambia de predecesora, su
  * `practical.howToGetThere` deja de ser cierto y se quita. Devuelve un capítulo nuevo.
  */
@@ -255,7 +272,8 @@ export function applyDayOrder(chapter, order) {
     }
   }
 
-  const freeSlots = reordered.map((activity, slot) => (isFixedActivity(activity) ? -1 : slot)).filter((slot) => slot >= 0);
+  // Las anclas (fijas, comidas, noche, atardecer) conservan su hora.
+  const freeSlots = reordered.map((activity, slot) => (isAnchoredActivity(activity) ? -1 : slot)).filter((slot) => slot >= 0);
   const times = freeSlots.map((slot) => activities[slot].timeWindow);
   const sortable = times.every((time) => minutesOf(time) !== null);
   const assigned = sortable ? [...times].sort((a, b) => minutesOf(a) - minutesOf(b)) : times;
