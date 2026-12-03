@@ -148,7 +148,23 @@ describe("getStoryProgress", () => {
     expect(available["chapter-epilogue"]).toBe(ChapterStatus.AVAILABLE);
   });
 
-  it("el capítulo especial permanece bloqueado si el último regular no está finalizado, aunque llegue su fecha", () => {
+  it("durante el viaje, el capítulo especial de hoy espera a que se cierre el último regular", () => {
+    const pkg = twoChapterPackage({
+      specialChapter: {
+        id: "chapter-epilogue",
+        order: 3,
+        title: "Epílogo",
+        date: "2026-07-19",
+      },
+    });
+    const progress = getStoryProgress(pkg, {
+      now: "2026-07-19",
+      chapterStatuses: { "chapter-1": ChapterStatus.COMPLETED },
+    });
+    expect(progress["chapter-epilogue"]).toBe(ChapterStatus.LOCKED);
+  });
+
+  it("tras el viaje, el capítulo especial se abre en su fecha aunque nadie haya cerrado el último día", () => {
     const pkg = twoChapterPackage({
       specialChapter: {
         id: "chapter-epilogue",
@@ -161,7 +177,59 @@ describe("getStoryProgress", () => {
       now: "2026-07-22",
       chapterStatuses: { "chapter-1": ChapterStatus.COMPLETED },
     });
-    expect(progress["chapter-epilogue"]).toBe(ChapterStatus.LOCKED);
+    expect(progress["chapter-2"]).toBe(ChapterStatus.AVAILABLE);
+    expect(progress["chapter-epilogue"]).toBe(ChapterStatus.AVAILABLE);
+  });
+});
+
+describe("getStoryProgress — capítulos con fecha pasada nunca quedan atrapados", () => {
+  function threeDayPackage(): StoryPackage {
+    return twoChapterPackage({
+      metadata: { travelDates: { start: "2026-07-18", end: "2026-07-25" } },
+      chapters: [
+        {
+          id: "chapter-1",
+          order: 1,
+          title: "Día 1",
+          unlockRule: { requiresPreviousChapterCompleted: false },
+        },
+        { id: "chapter-2", order: 2, title: "Día 2" },
+        { id: "chapter-3", order: 3, title: "Día 3" },
+      ],
+    });
+  }
+
+  it("un día ya pasado queda disponible aunque el anterior no se haya cerrado", () => {
+    const progress = getStoryProgress(threeDayPackage(), {
+      now: "2026-07-20",
+      chapterStatuses: { "chapter-1": ChapterStatus.STARTED },
+    });
+    expect(progress["chapter-2"]).toBe(ChapterStatus.AVAILABLE);
+  });
+
+  it("el día de hoy conserva el orden: espera a que se cierre el anterior", () => {
+    const progress = getStoryProgress(threeDayPackage(), {
+      now: "2026-07-20",
+      chapterStatuses: { "chapter-1": ChapterStatus.STARTED },
+    });
+    expect(progress["chapter-3"]).toBe(ChapterStatus.LOCKED);
+  });
+
+  it("evalúa 'ya pasó' en la zona del viaje, no en UTC", () => {
+    const pkg = twoChapterPackage({
+      metadata: {
+        travelDates: { start: "2026-07-18", end: "2026-07-25" },
+        experienceTimezone: "America/Argentina/Buenos_Aires",
+      },
+      chapters: threeDayPackage().chapters,
+    });
+    // 2026-07-21T01:00Z = 20 de julio, 22:00 en Buenos Aires ⇒ el día 3 es "hoy".
+    const progress = getStoryProgress(pkg, {
+      now: new Date("2026-07-21T01:00:00Z"),
+      chapterStatuses: { "chapter-1": ChapterStatus.STARTED },
+    });
+    expect(progress["chapter-2"]).toBe(ChapterStatus.AVAILABLE);
+    expect(progress["chapter-3"]).toBe(ChapterStatus.LOCKED);
   });
 });
 
