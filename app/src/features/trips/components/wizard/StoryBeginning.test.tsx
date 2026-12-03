@@ -26,8 +26,18 @@ describe("StoryBeginning", () => {
     render(<StoryBeginning run={() => new Promise(() => {})} onSuccess={() => {}} onError={() => {}} />);
     expect(screen.getByText("Alaia")).toBeInTheDocument();
     expect(screen.getByText("Cada historia comienza de una forma distinta.")).toBeInTheDocument();
-    expect(screen.getByText("Creo que ya estoy lista para acompañarlos.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Vamos a preparar su historia con cuidado. Les avisaremos por correo cuando esté lista."),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
+  });
+
+  it("es honesta: no promete una historia lista, y tutea si viaja solo", () => {
+    render(<StoryBeginning run={() => new Promise(() => {})} onSuccess={() => {}} onError={() => {}} solo />);
+    expect(
+      screen.getByText("Vamos a preparar tu historia con cuidado. Te avisaremos por correo cuando esté lista."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/lista para acompañar/)).not.toBeInTheDocument();
   });
 
   it("no llama onSuccess antes del mínimo (~2.6s) aunque el backend responda al instante", async () => {

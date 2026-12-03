@@ -11,14 +11,17 @@ interface Props {
   run: () => Promise<Trip>;
   onSuccess: (trip: Trip) => void;
   onError: () => void;
+  /** Viaja solo: "tu historia… te avisaremos" en vez de "su… les". */
+  solo?: boolean;
 }
 
-// Transición narrativa tras "Comenzar esta historia →": nunca un spinner ni un
-// "Loading…" — el mismo halo/partículas/fade de Experience, con Alaia
-// presentándose. `onSuccess`/`onError` solo se disparan después de que TANTO
-// `run()` resuelve COMO el mínimo de ~2.6s transcurrió — así la permanencia
-// mínima se respeta incluso si el backend responde al instante.
-export function StoryBeginning({ run, onSuccess, onError }: Props) {
+// Transición narrativa tras "Crear este viaje →": nunca un spinner ni un
+// "Loading…" — el mismo halo/partículas/fade de Experience. Honesta: el viaje
+// se crea ahora, pero la historia se cura después y se avisa por correo, así
+// que no promete una historia lista. `onSuccess`/`onError` solo se disparan
+// después de que TANTO `run()` resuelve COMO el mínimo de ~2.6s transcurrió —
+// así la permanencia mínima se respeta incluso si el backend responde al instante.
+export function StoryBeginning({ run, onSuccess, onError, solo = false }: Props) {
   const startedRef = useRef(false);
 
   useEffect(() => {
@@ -55,7 +58,9 @@ export function StoryBeginning({ run, onSuccess, onError }: Props) {
         {/* Pausa deliberada antes de la segunda línea (reveal-5, no reveal-4):
             más silencio entre ambas, más cinematográfico. */}
         <p className="alaia-loading-hint alaia-reveal alaia-reveal-5">
-          Creo que ya estoy lista para acompañarlos.
+          {solo
+            ? "Vamos a preparar tu historia con cuidado. Te avisaremos por correo cuando esté lista."
+            : "Vamos a preparar su historia con cuidado. Les avisaremos por correo cuando esté lista."}
         </p>
       </div>
     </div>
