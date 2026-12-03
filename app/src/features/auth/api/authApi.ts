@@ -21,8 +21,16 @@ export function verifyCode(email: string, code: string) {
 }
 
 /** Sesión actual según la cookie. `{ user: null }` si no hay sesión válida. */
+// Con conexión débil (roaming) un fetch sin límite puede quedar colgado y dejar
+// la entrada en "Revisando tu sesión…" indefinidamente. Con tope, el timeout cae
+// en los reintentos de shouldRetrySession y termina en el estado recuperable
+// "No pudimos verificar tu sesión" con su botón Reintentar.
+const SESSION_TIMEOUT_MS = 10_000;
+
 export function getSession() {
-  return platformRequest<{ user: User | null }>("/api/auth/session");
+  return platformRequest<{ user: User | null }>("/api/auth/session", {
+    signal: AbortSignal.timeout(SESSION_TIMEOUT_MS),
+  });
 }
 
 /** Cierra la sesión (el server borra la cookie). */
