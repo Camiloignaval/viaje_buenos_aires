@@ -56,6 +56,11 @@ describe("CreateTripWizard · flujo de pasos", () => {
     await user.click(screen.getByRole("radio", { name: "Mi pareja" }));
     await user.click(screen.getByRole("button", { name: "Continuar →" }));
     expect(screen.queryByRole("heading", { name: "¿Cuántas personas compartirán esta historia?" })).not.toBeInTheDocument();
+    // Directo a los nombres (opcionales), con un campo por persona.
+    expect(screen.getByRole("heading", { name: "¿Cómo se llaman?" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Persona 1")).toBeInTheDocument();
+    expect(screen.getByLabelText("Persona 2")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Persona 3")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "← Volver" }));
     expect(screen.getByRole("heading", { name: "¿Quiénes vivirán esta historia contigo?" })).toBeInTheDocument();
@@ -83,5 +88,53 @@ describe("CreateTripWizard · flujo de pasos", () => {
     await user.type(input, "4");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continuar →" })).toBeEnabled();
+  });
+
+  it("'Solo yo' salta personas y nombres, directo al motivo", async () => {
+    const user = userEvent.setup();
+    renderWizard("companions");
+    await user.click(screen.getByRole("radio", { name: "Solo yo" }));
+    await user.click(screen.getByRole("button", { name: "Continuar →" }));
+    expect(screen.getByRole("heading", { name: "¿Qué los trae hasta aquí?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "← Volver" }));
+    expect(screen.getByRole("heading", { name: "¿Quiénes vivirán esta historia contigo?" })).toBeInTheDocument();
+  });
+
+  it("nombres, fecha especial y ritmo son opcionales y 'Omitir por ahora' avanza", async () => {
+    const user = userEvent.setup();
+    renderWizard("names", { ...DESTINATION, travelCompanions: "partner", expectedTravelers: 2, travelerNames: ["Ana"] });
+    await user.click(screen.getByRole("button", { name: "Omitir por ahora" }));
+    expect(screen.getByRole("heading", { name: "¿Qué los trae hasta aquí?" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Aniversario" }));
+    await user.click(screen.getByRole("button", { name: "Continuar →" }));
+    expect(screen.getByRole("heading", { name: "¿Hay una fecha especial en el viaje?" })).toBeInTheDocument();
+    // Sin elegir nada se puede seguir.
+    expect(screen.getByRole("button", { name: "Continuar →" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Omitir por ahora" }));
+
+    expect(screen.getByRole("heading", { name: "¿Cómo imaginan este viaje?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cultural" }));
+    await user.click(screen.getByRole("button", { name: "Continuar →" }));
+
+    expect(screen.getByRole("heading", { name: "¿A qué ritmo les gustaría vivirlo?" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^Con calma/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^Aprovechar cada minuto/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Omitir por ahora" }));
+    expect(screen.getByRole("heading", { name: "¿Cómo les gustaría vivir este viaje?" })).toBeInTheDocument();
+  });
+
+  it("la fecha especial solo ofrece días dentro del viaje", async () => {
+    const user = userEvent.setup();
+    renderWizard("occasion");
+    expect(screen.queryByText("¿Qué día?")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Un cumpleaños" }));
+    await user.click(screen.getByRole("combobox", { name: "¿Qué día?" }));
+    const options = screen.getAllByRole("option").map((option) => option.textContent);
+    // 18 al 24 de julio + "Sin un día preciso".
+    expect(options).toHaveLength(8);
+    expect(options[0]).toBe("Sin un día preciso");
+    expect(options[1]).toMatch(/18 de julio de 2026/);
+    expect(options[7]).toMatch(/24 de julio de 2026/);
   });
 });

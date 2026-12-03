@@ -1,10 +1,22 @@
 import { describeDuration, firstDayHint, lastDayHint } from "../../lib/duration";
-import { formatHumanDateTime } from "../../lib/dateFormat";
+import { formatHumanDate, formatHumanDateTime } from "../../lib/dateFormat";
 import { buildStorySentence } from "../../lib/storySentence";
 import { formatPlaceLabel } from "../../lib/placeLabel";
-import { companionLabel, reasonLabel, styleLabels, budgetStyleLabel } from "../../data/travelOptions";
+import {
+  companionLabel,
+  reasonLabel,
+  styleLabels,
+  budgetStyleLabel,
+  specialOccasionLabel,
+  travelPaceLabel,
+} from "../../data/travelOptions";
 import { WizardShell } from "@/components/wizard/WizardShell";
-import type { WizardData, WizardStep } from "./wizardData";
+import { buildSpecialOccasion, cleanTravelerNames, type WizardData, type WizardStep } from "./wizardData";
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+}
 
 interface Props {
   data: WizardData;
@@ -56,6 +68,22 @@ export function SummaryStep({ data, onEditStep, onBack, onBegin, submitError }: 
   const reason = reasonLabel(data.travelReason ?? undefined) ?? "—";
   const style = styleLabels(data.travelStyle).join(" · ") || "—";
   const budgetStyle = budgetStyleLabel(data.travelBudgetStyle ?? undefined) ?? "—";
+  const isSolo = data.travelCompanions === "solo";
+  const travelerNames = cleanTravelerNames(data);
+  const namesText = travelerNames.length > 0 ? joinNames(travelerNames) : null;
+  const occasion = buildSpecialOccasion(data.specialOccasion);
+  const occasionText = occasion
+    ? [
+        specialOccasionLabel(occasion.kind),
+        occasion.date ? `el ${formatHumanDate(`${occasion.date}T12:00`)}` : null,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : null;
+  const paceText = data.travelPace ? travelPaceLabel(data.travelPace) : null;
+  const closingLine = isSolo
+    ? "Vamos a preparar tu historia con cuidado. Te avisaremos por correo cuando esté lista."
+    : "Vamos a preparar su historia con cuidado. Les avisaremos por correo cuando esté lista.";
   const accommodationNote = hasAccommodation
     ? `Empiezan cada día en ${data.accommodation?.name ?? ACCOMMODATION_LABELS[data.accommodation?.type ?? "unknown"]}`
     : "Todavía no eligieron dónde empezará cada día";
@@ -65,7 +93,7 @@ export function SummaryStep({ data, onEditStep, onBack, onBegin, submitError }: 
       question="Creo que ya empiezo a conocer esta historia."
       onBack={onBack}
       onNext={onBegin}
-      nextLabel="Comenzar esta historia →"
+      nextLabel="Crear este viaje →"
     >
       <div className="story-cover">
         <button
@@ -119,7 +147,38 @@ export function SummaryStep({ data, onEditStep, onBack, onBegin, submitError }: 
           >
             {budgetStyle}
           </button>
+          {paceText && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <button type="button" aria-label={`Editar ritmo, actualmente ${paceText}`} onClick={() => onEditStep("pace")}>
+                {paceText}
+              </button>
+            </>
+          )}
         </p>
+
+        {namesText && (
+          <button
+            type="button"
+            className="story-cover-note"
+            aria-label={`Editar nombres, actualmente ${namesText}`}
+            onClick={() => onEditStep("names")}
+          >
+            {namesText}
+          </button>
+        )}
+
+        {occasionText && (
+          <button
+            type="button"
+            className="story-cover-note"
+            aria-label={`Editar fecha especial, actualmente ${occasionText}`}
+            onClick={() => onEditStep("occasion")}
+          >
+            {occasionText}
+            {occasion?.note ? ` · “${occasion.note}”` : ""}
+          </button>
+        )}
 
         <button
           type="button"
@@ -142,6 +201,7 @@ export function SummaryStep({ data, onEditStep, onBack, onBegin, submitError }: 
         )}
 
         <p className="story-cover-sentence">{sentence}</p>
+        <p className="story-cover-hint">{closingLine}</p>
       </div>
 
       {submitError && <p className="trips-error">{submitError}</p>}

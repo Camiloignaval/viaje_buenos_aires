@@ -1,7 +1,25 @@
 import type { CountryOption } from "@/components/inputs/CountryCombobox";
 import type { CityOption, TripAccommodation } from "../../types";
-import type { CreateTripInput } from "../../api/tripsApi";
-import { MAX_EXPECTED_TRAVELERS } from "../../data/travelOptions";
+import type {
+  CreateTripInput,
+  CreateTripSpecialOccasion,
+  CreateTripSpecialOccasionKind,
+  CreateTripTravelPace,
+} from "../../api/tripsApi";
+import {
+  MAX_EXPECTED_TRAVELERS,
+  MAX_TRAVELER_NAMES,
+  SPECIAL_OCCASION_NOTE_MAX_LENGTH,
+  TRAVELER_NAME_MAX_LENGTH,
+} from "../../data/travelOptions";
+import { addCalendarDays } from "./datePickerUtils";
+
+export interface WizardSpecialOccasion {
+  kind: CreateTripSpecialOccasionKind | null;
+  /** YYYY-MM-DD o "" si no eligieron un día preciso. */
+  date: string;
+  note: string;
+}
 
 export interface WizardData {
   title: string;
@@ -18,7 +36,13 @@ export interface WizardData {
   budgetAmount: number | null;
   budgetCurrency: string;
   travelContext: string;
+  // Opcionales para la historia: nunca bloquean avanzar.
+  travelerNames: string[];
+  specialOccasion: WizardSpecialOccasion;
+  travelPace: CreateTripTravelPace | null;
 }
+
+export const EMPTY_SPECIAL_OCCASION: WizardSpecialOccasion = { kind: null, date: "", note: "" };
 
 export const INITIAL_WIZARD_DATA: WizardData = {
   title: "",
@@ -35,6 +59,9 @@ export const INITIAL_WIZARD_DATA: WizardData = {
   budgetAmount: null,
   budgetCurrency: "",
   travelContext: "",
+  travelerNames: [],
+  specialOccasion: EMPTY_SPECIAL_OCCASION,
+  travelPace: null,
 };
 
 export const WIZARD_STEPS = [
@@ -46,8 +73,11 @@ export const WIZARD_STEPS = [
   "accommodation",
   "companions",
   "travelers",
+  "names",
   "reason",
+  "occasion",
   "style",
+  "pace",
   "budgetStyle",
   "budgetAmount",
   "context",
@@ -95,12 +125,53 @@ export function isValidTravelersCount(value: number | null | undefined): value i
   return value != null && Number.isInteger(value) && value >= 1 && value <= MAX_EXPECTED_TRAVELERS;
 }
 
+/** Cuántos nombres pedir: uno por persona, con tope de 8. */
+export function travelerNameSlots(data: Pick<WizardData, "expectedTravelers">): number {
+  const count = isValidTravelersCount(data.expectedTravelers) ? data.expectedTravelers : 0;
+  return Math.min(count, MAX_TRAVELER_NAMES);
+}
+
+/** Nombres listos para enviar: recortados, sin vacíos y nunca más que personas. */
+export function cleanTravelerNames(data: Pick<WizardData, "expectedTravelers" | "travelerNames">): string[] {
+  return (data.travelerNames ?? [])
+    .slice(0, travelerNameSlots(data))
+    .map((name) => name.trim().slice(0, TRAVELER_NAME_MAX_LENGTH))
+    .filter((name) => name.length > 0);
+}
+
+/** Días calendario del viaje (YYYY-MM-DD), de la llegada a la vuelta. */
+export function tripCalendarDays(startDateTime: string, endDateTime: string): string[] {
+  const first = startDateTime.slice(0, 10);
+  const last = endDateTime.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(first) || !/^\d{4}-\d{2}-\d{2}$/.test(last) || last < first) return [];
+  const days: string[] = [];
+  for (let day = first; day <= last && days.length < 400; day = addCalendarDays(day, 1)) days.push(day);
+  return days;
+}
+
+export function isDateWithinTrip(date: string, startDateTime: string, endDateTime: string): boolean {
+  return date >= startDateTime.slice(0, 10) && date <= endDateTime.slice(0, 10);
+}
+
+/** La fecha especial, solo si eligieron un tipo; nota recortada y fecha opcional. */
+export function buildSpecialOccasion(occasion: WizardSpecialOccasion | undefined): CreateTripSpecialOccasion | null {
+  if (!occasion?.kind) return null;
+  const note = occasion.note.trim().slice(0, SPECIAL_OCCASION_NOTE_MAX_LENGTH);
+  return {
+    kind: occasion.kind,
+    ...(occasion.date ? { date: occasion.date } : {}),
+    ...(note ? { note } : {}),
+  };
+}
+
 // "budgetAmount" solo existe cuando eligieron "definir un presupuesto" en el
 // paso anterior — nunca se muestra ni se exige para los otros tres estilos.
-// "travelers" se salta cuando la compañía ya define la cantidad.
+// "travelers" se salta cuando la compañía ya define la cantidad, y "names"
+// cuando viajan solos (Alaia ya sabe cómo llamarte).
 export function isStepApplicable(step: WizardStep, data: WizardData): boolean {
   if (step === "budgetAmount") return data.travelBudgetStyle === "defined";
   if (step === "travelers") return !hasFixedTravelers(data.travelCompanions);
+  if (step === "names") return data.travelCompanions !== "solo" && travelerNameSlots(data) > 0;
   return true;
 }
 
@@ -120,9 +191,9 @@ export function previousStepIndex(fromIndex: number, data: WizardData): number {
   return index;
 }
 
-// Qué campos exige cada paso para poder avanzar. Alojamiento y contexto son
-// opcionales; todo el perfil narrativo (compañía, personas, motivo, estilo,
-// forma de vivir el viaje) es obligatorio, sin opción de omitir.
+// Qué campos exige cada paso para poder avanzar. Alojamiento, nombres, fecha
+// especial, ritmo y contexto son opcionales; el perfil narrativo base
+// (compañía, personas, motivo, estilo, forma de vivir el viaje) es obligatorio.
 export function canAdvanceFrom(step: WizardStep, data: WizardData): boolean {
   switch (step) {
     case "title":
@@ -141,10 +212,22 @@ export function canAdvanceFrom(step: WizardStep, data: WizardData): boolean {
       return data.travelCompanions !== null;
     case "travelers":
       return isValidTravelersCount(data.expectedTravelers);
+    case "names":
+      return true;
     case "reason":
       return data.travelReason !== null;
+    case "occasion": {
+      const occasion = data.specialOccasion ?? EMPTY_SPECIAL_OCCASION;
+      if (!occasion.kind) return true;
+      return (
+        occasion.note.trim().length <= SPECIAL_OCCASION_NOTE_MAX_LENGTH &&
+        (!occasion.date || isDateWithinTrip(occasion.date, data.startDateTime, data.endDateTime))
+      );
+    }
     case "style":
       return data.travelStyle.length > 0;
+    case "pace":
+      return true;
     case "budgetStyle":
       return data.travelBudgetStyle !== null;
     case "budgetAmount":
@@ -168,6 +251,9 @@ export function buildCreateTripInput(data: WizardData): CreateTripInput {
   if (!data.travelCompanions || !data.expectedTravelers || !data.travelReason || data.travelStyle.length === 0 || !data.travelBudgetStyle) {
     throw new Error("Falta completar el perfil de este viaje.");
   }
+
+  const travelerNames = cleanTravelerNames(data);
+  const specialOccasion = buildSpecialOccasion(data.specialOccasion);
 
   return {
     title: data.title.trim(),
@@ -193,5 +279,9 @@ export function buildCreateTripInput(data: WizardData): CreateTripInput {
     ...(data.travelBudgetStyle === "defined" && data.budgetAmount != null && data.budgetCurrency
       ? { travelBudget: { amount: data.budgetAmount, currency: data.budgetCurrency, style: "defined" } }
       : {}),
+    // Campos opcionales para la historia: solo viajan si se completaron.
+    ...(travelerNames.length > 0 ? { travelerNames } : {}),
+    ...(specialOccasion ? { specialOccasion } : {}),
+    ...(data.travelPace ? { travelPace: data.travelPace } : {}),
   };
 }

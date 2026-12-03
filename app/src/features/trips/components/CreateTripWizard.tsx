@@ -1,10 +1,12 @@
-﻿import { useState } from "react";
+﻿import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCreateTrip } from "../hooks/useCreateTrip";
-import { shouldPlayTripCreationSignature, TRIP_CREATION_SIGNATURE_VARIANT } from "../lib/creationSignature";
 import { tripHomeUrl } from "../lib/tripUrl";
 import type { Trip } from "../types";
+import type { CreateTripInput } from "../api/tripsApi";
+import { tripWizardSchema } from "../validation/tripSchemas";
 import {
+  EMPTY_SPECIAL_OCCASION,
   INITIAL_WIZARD_DATA,
   WIZARD_STEPS,
   canAdvanceFrom,
@@ -13,6 +15,7 @@ import {
   nextStepIndex,
   previousStepIndex,
   buildCreateTripInput,
+  travelerNameSlots,
   type WizardData,
   type WizardStep,
 } from "./wizard/wizardData";
@@ -24,8 +27,11 @@ import { DepartureStep } from "./wizard/DepartureStep";
 import { AccommodationStep } from "./wizard/AccommodationStep";
 import { CompanionsStep } from "./wizard/CompanionsStep";
 import { TravelersStep } from "./wizard/TravelersStep";
+import { NamesStep } from "./wizard/NamesStep";
 import { ReasonStep } from "./wizard/ReasonStep";
+import { OccasionStep } from "./wizard/OccasionStep";
 import { StyleStep } from "./wizard/StyleStep";
+import { PaceStep } from "./wizard/PaceStep";
 import { BudgetStyleStep } from "./wizard/BudgetStyleStep";
 import { BudgetAmountStep } from "./wizard/BudgetAmountStep";
 import { ContextStep } from "./wizard/ContextStep";
@@ -40,10 +46,34 @@ interface Props {
   initialStep?: WizardStep;
 }
 
-// El primer encuentro de Alaia con una historia: una conversaciÃ³n por
-// pantalla (spec "Alaia"), nunca un formulario. El estado vive acÃ¡ arriba â€”
-// "volver" nunca pierde datos ya ingresados. Tras el resumen, una transiciÃ³n
-// narrativa (StoryBeginning) antes de abrir la historia reciÃ©n creada.
+// Paso al que lleva cada dato del resumen cuando ese paso no aplica (p. ej.
+// "personas" para pareja/solo se edita desde la compañía).
+const STEP_FALLBACK: Partial<Record<WizardStep, WizardStep>> = {
+  travelers: "companions",
+  names: "companions",
+};
+
+// Validación final del payload YA armado (red de seguridad antes del POST).
+// El mensaje es tranquilo: invita a revisar un dato, nunca culpa.
+function validatePayload(data: WizardData): { input: CreateTripInput } | { error: string } {
+  let input: CreateTripInput;
+  try {
+    input = buildCreateTripInput(data);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Falta completar algún dato del viaje." };
+  }
+  const parsed = tripWizardSchema.safeParse(input);
+  if (!parsed.success) {
+    const message = parsed.error.issues[0]?.message ?? "Hay un dato que no quedó del todo bien.";
+    return { error: `Antes de crear el viaje, revisemos un detalle: ${message}` };
+  }
+  return { input };
+}
+
+// El primer encuentro de Alaia con una historia: una conversación por
+// pantalla (spec "Alaia"), nunca un formulario. El estado vive acá arriba —
+// "volver" nunca pierde datos ya ingresados. Tras el resumen, una transición
+// narrativa (StoryBeginning) mientras se crea el viaje.
 export function CreateTripWizard(props: Props) {
   return (
     <div className="create-trip-wizard">
@@ -56,6 +86,8 @@ function CreateTripWizardFlow({ onCancel, initialData, initialStep }: Props) {
   const [stepIndex, setStepIndex] = useState(() => Math.max(0, initialStep ? WIZARD_STEPS.indexOf(initialStep) : 0));
   const [data, setData] = useState<WizardData>(() => ({ ...INITIAL_WIZARD_DATA, ...initialData }));
   const [phase, setPhase] = useState<"wizard" | "beginning">("wizard");
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const pendingInput = useRef<CreateTripInput | null>(null);
   const create = useCreateTrip();
   const navigate = useNavigate();
 
@@ -88,37 +120,48 @@ function CreateTripWizardFlow({ onCancel, initialData, initialStep }: Props) {
   }
 
   function goToStep(target: WizardStep) {
-    // "Personas" no existe como paso para pareja/solo: se edita desde compañía.
-    const resolved = isStepApplicable(target, data) ? target : target === "travelers" ? "companions" : target;
+    const resolved = isStepApplicable(target, data) ? target : (STEP_FALLBACK[target] ?? target);
     const index = WIZARD_STEPS.indexOf(resolved);
     if (index >= 0) setStepIndex(index);
   }
 
+  function handleBegin() {
+    const result = validatePayload(data);
+    if ("error" in result) {
+      setValidationError(result.error);
+      return;
+    }
+    setValidationError(null);
+    pendingInput.current = result.input;
+    setPhase("beginning");
+  }
+
   async function createTrip() {
-    const { trip } = await create.mutateAsync(buildCreateTripInput(data));
+    const { trip } = await create.mutateAsync(pendingInput.current ?? buildCreateTripInput(data));
     return trip;
   }
 
   function handleStorySuccess(trip: Trip) {
     // Tras crear el viaje se aterriza en SU Portada (/trips/:id), no en la lista
-    // general: el universo del viaje recién creado, desde donde se entra a la
-    // Experience de forma voluntaria (navegación SPA, sin recarga).
-    // Punto de extensión futuro: cuando exista el asset/contrato de
-    // `variant="micro"`, este es el lugar para intercalar la Micro Signature
-    // ANTES de navegar. Hoy NO se reutiliza el opening global ni el intro.
-    if (TRIP_CREATION_SIGNATURE_VARIANT === "micro" && shouldPlayTripCreationSignature()) {
-      navigate(tripHomeUrl(trip.id));
-      return;
-    }
+    // general (navegación SPA, sin recarga). Si algún día existe la Micro
+    // Signature (`lib/creationSignature`), este es el lugar para intercalarla
+    // ANTES de navegar.
     navigate(tripHomeUrl(trip.id));
   }
 
   function handleStoryError() {
-    setPhase("wizard"); // vuelve al resumen; create.isError alimenta el mensaje ahÃ­.
+    setPhase("wizard"); // vuelve al resumen; create.isError alimenta el mensaje ahí.
   }
 
   if (phase === "beginning") {
-    return <StoryBeginning run={createTrip} onSuccess={handleStorySuccess} onError={handleStoryError} />;
+    return (
+      <StoryBeginning
+        run={createTrip}
+        onSuccess={handleStorySuccess}
+        onError={handleStoryError}
+        solo={data.travelCompanions === "solo"}
+      />
+    );
   }
 
   switch (step) {
@@ -212,6 +255,17 @@ function CreateTripWizardFlow({ onCancel, initialData, initialStep }: Props) {
           canAdvance={canAdvance}
         />
       );
+    case "names":
+      return (
+        <NamesStep
+          slots={travelerNameSlots(data)}
+          value={data.travelerNames}
+          onChange={(travelerNames) => update({ travelerNames })}
+          onBack={goBack}
+          onNext={goNext}
+          onSkip={() => advanceWith({ travelerNames: [] })}
+        />
+      );
     case "reason":
       return (
         <ReasonStep
@@ -219,6 +273,19 @@ function CreateTripWizardFlow({ onCancel, initialData, initialStep }: Props) {
           onChange={(travelReason) => update({ travelReason })}
           onBack={goBack}
           onNext={goNext}
+          canAdvance={canAdvance}
+        />
+      );
+    case "occasion":
+      return (
+        <OccasionStep
+          value={data.specialOccasion}
+          startDateTime={data.startDateTime}
+          endDateTime={data.endDateTime}
+          onChange={(specialOccasion) => update({ specialOccasion })}
+          onBack={goBack}
+          onNext={goNext}
+          onSkip={() => advanceWith({ specialOccasion: EMPTY_SPECIAL_OCCASION })}
           canAdvance={canAdvance}
         />
       );
@@ -230,6 +297,16 @@ function CreateTripWizardFlow({ onCancel, initialData, initialStep }: Props) {
           onBack={goBack}
           onNext={goNext}
           canAdvance={canAdvance}
+        />
+      );
+    case "pace":
+      return (
+        <PaceStep
+          value={data.travelPace}
+          onChange={(travelPace) => update({ travelPace })}
+          onBack={goBack}
+          onNext={goNext}
+          onSkip={() => advanceWith({ travelPace: null })}
         />
       );
     case "budgetStyle":
@@ -267,15 +344,19 @@ function CreateTripWizardFlow({ onCancel, initialData, initialStep }: Props) {
       return (
         <SummaryStep
           data={data}
-          onEditStep={goToStep}
+          onEditStep={(target) => {
+            setValidationError(null);
+            goToStep(target);
+          }}
           onBack={goBack}
-          onBegin={() => setPhase("beginning")}
+          onBegin={handleBegin}
           submitError={
-            create.isError
+            validationError ??
+            (create.isError
               ? create.error instanceof Error
                 ? create.error.message
                 : "No se pudo crear el viaje."
-              : null
+              : null)
           }
         />
       );

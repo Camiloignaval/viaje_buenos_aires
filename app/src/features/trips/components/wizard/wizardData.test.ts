@@ -9,6 +9,9 @@ import {
   companionsPatch,
   isStepApplicable,
   isValidTravelersCount,
+  cleanTravelerNames,
+  travelerNameSlots,
+  tripCalendarDays,
   type WizardData,
 } from "./wizardData";
 import { MAX_EXPECTED_TRAVELERS } from "../../data/travelOptions";
@@ -164,6 +167,41 @@ describe("compañía y cantidad de personas", () => {
   });
 });
 
+describe("pasos opcionales para la historia", () => {
+  const trip = { ...INITIAL_WIZARD_DATA, startDateTime: "2026-07-18T09:30", endDateTime: "2026-07-21T22:00" };
+
+  it("nombres: un campo por persona con tope de 8; no aplica viajando solo", () => {
+    expect(travelerNameSlots({ expectedTravelers: 2 })).toBe(2);
+    expect(travelerNameSlots({ expectedTravelers: 20 })).toBe(8);
+    expect(travelerNameSlots({ expectedTravelers: null })).toBe(0);
+    expect(isStepApplicable("names", { ...trip, travelCompanions: "solo", expectedTravelers: 1 })).toBe(false);
+    expect(isStepApplicable("names", { ...trip, travelCompanions: "partner", expectedTravelers: 2 })).toBe(true);
+    expect(canAdvanceFrom("names", trip)).toBe(true);
+    expect(cleanTravelerNames({ expectedTravelers: 3, travelerNames: ["  Ana ", "", "x".repeat(50)] })).toEqual([
+      "Ana",
+      "x".repeat(40),
+    ]);
+  });
+
+  it("fecha especial: opcional; si hay día, debe estar dentro del viaje", () => {
+    expect(canAdvanceFrom("occasion", trip)).toBe(true);
+    const occasion = { kind: "birthday" as const, date: "", note: "" };
+    expect(canAdvanceFrom("occasion", { ...trip, specialOccasion: occasion })).toBe(true);
+    expect(canAdvanceFrom("occasion", { ...trip, specialOccasion: { ...occasion, date: "2026-07-21" } })).toBe(true);
+    expect(canAdvanceFrom("occasion", { ...trip, specialOccasion: { ...occasion, date: "2026-07-22" } })).toBe(false);
+    expect(tripCalendarDays(trip.startDateTime, trip.endDateTime)).toEqual([
+      "2026-07-18",
+      "2026-07-19",
+      "2026-07-20",
+      "2026-07-21",
+    ]);
+  });
+
+  it("ritmo: siempre opcional", () => {
+    expect(canAdvanceFrom("pace", trip)).toBe(true);
+  });
+});
+
 describe("buildCreateTripInput", () => {
   const filled: WizardData = {
     title: "  Buenos Aires  ",
@@ -214,6 +252,29 @@ describe("buildCreateTripInput", () => {
 
     const withoutBudget = buildCreateTripInput(filled);
     expect("travelBudget" in withoutBudget).toBe(false);
+  });
+
+  it("no incluye nombres, fecha especial ni ritmo si no se completaron", () => {
+    const input = buildCreateTripInput({ ...filled, ...INITIAL_WIZARD_DATA, ...filled });
+    expect("travelerNames" in input).toBe(false);
+    expect("specialOccasion" in input).toBe(false);
+    expect("travelPace" in input).toBe(false);
+  });
+
+  it("incluye los campos opcionales para la historia cuando están", () => {
+    const input = buildCreateTripInput({
+      ...filled,
+      travelerNames: [" Ana ", "", "Tomás", "Luz"],
+      specialOccasion: { kind: "birthday", date: "2026-07-19", note: "  Cumple de Ana  " },
+      travelPace: "slow",
+    });
+    // Recortados, sin vacíos y nunca más que personas (2).
+    expect(input.travelerNames).toEqual(["Ana"]);
+    expect(input.specialOccasion).toEqual({ kind: "birthday", date: "2026-07-19", note: "Cumple de Ana" });
+    expect(input.travelPace).toBe("slow");
+
+    const withoutDate = buildCreateTripInput({ ...filled, specialOccasion: { kind: "proposal", date: "", note: "" } });
+    expect(withoutDate.specialOccasion).toEqual({ kind: "proposal" });
   });
 
   it("lanza si falta país o ciudad", () => {

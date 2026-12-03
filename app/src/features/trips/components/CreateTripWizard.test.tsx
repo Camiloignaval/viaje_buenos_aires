@@ -29,17 +29,42 @@ vi.mock("react-router-dom", async (orig) => ({
 vi.mock("../hooks/useCreateTrip", () => ({
   useCreateTrip: () => ({ mutateAsync, isError: false, error: null }),
 }));
-// Arranca directo en el resumen (único paso) para no recorrer los 13 pasos.
+// Payload válido según tripWizardSchema: el wizard lo valida antes de crear.
+const VALID_INPUT = vi.hoisted(() => ({
+  title: "Nuevo viaje",
+  destination: {
+    countryCode: "AR",
+    countryName: "Argentina",
+    cityId: "nomi-111",
+    cityName: "Buenos Aires",
+    latitude: -34.6,
+    longitude: -58.38,
+    timezone: "America/Argentina/Buenos_Aires",
+  },
+  startDateTime: "2026-07-18T09:30",
+  endDateTime: "2026-07-21T22:00",
+  travelCompanions: "partner",
+  expectedTravelers: 2,
+  travelReason: "honeymoon",
+  travelStyle: ["romantic"],
+  travelBudgetStyle: "balanced",
+}));
+const buildInput = vi.hoisted(() => vi.fn((): Record<string, unknown> => VALID_INPUT));
+
+// Arranca directo en el resumen (único paso) para no recorrer todos los pasos.
 vi.mock("./wizard/wizardData", async (orig) => ({
   ...(await orig<typeof import("./wizard/wizardData")>()),
   WIZARD_STEPS: ["summary"],
-  buildCreateTripInput: () => ({}),
+  buildCreateTripInput: () => buildInput(),
 }));
 vi.mock("./wizard/SummaryStep", () => ({
-  SummaryStep: ({ onBegin }: { onBegin: () => void }) => (
-    <button type="button" onClick={onBegin}>
-      comenzar-historia
-    </button>
+  SummaryStep: ({ onBegin, submitError }: { onBegin: () => void; submitError?: string | null }) => (
+    <>
+      <button type="button" onClick={onBegin}>
+        comenzar-historia
+      </button>
+      {submitError && <p>{submitError}</p>}
+    </>
   ),
 }));
 vi.mock("./wizard/StoryBeginning", () => ({
@@ -69,5 +94,24 @@ describe("CreateTripWizard — navegación post-creación", () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/trips/new-1"));
     // Nunca a la lista general.
     expect(navigate).not.toHaveBeenCalledWith("/trips");
+    expect(mutateAsync).toHaveBeenCalledWith(VALID_INPUT);
+  });
+
+  it("valida el payload con tripWizardSchema antes de crear y muestra un aviso tranquilo si falla", async () => {
+    buildInput.mockReturnValueOnce({ ...VALID_INPUT, specialOccasion: { kind: "birthday", date: "2026-08-30" } });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CreateTripWizard onCancel={() => {}} />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "comenzar-historia" }));
+
+    expect(
+      screen.getByText("Antes de crear el viaje, revisemos un detalle: La fecha especial tiene que estar dentro del viaje."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "exito" })).not.toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
   });
 });
