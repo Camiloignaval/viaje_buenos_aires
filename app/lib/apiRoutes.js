@@ -14,6 +14,14 @@ export const apiRoutes = Object.freeze([
     handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/brief.js')),
   },
   {
+    path: '/api/admin/trips/:tripId/draft',
+    handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/draft.js')),
+  },
+  {
+    path: '/api/admin/trips/:tripId/generate',
+    handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/generate.js')),
+  },
+  {
     path: '/api/admin/trips/:tripId/story',
     handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/story.js')),
   },
