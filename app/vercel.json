@@ -1,4 +1,7 @@
 {
+  "crons": [
+    { "path": "/api/cron/companion", "schedule": "0 13 * * *" }
+  ],
   "rewrites": [
     {
       "source": "/api/:path(.*)",
