@@ -13,6 +13,7 @@ const OnboardingPage = lazy(() => import("@/features/onboarding/pages/Onboarding
 const TripsPage = lazy(() => import("@/features/trips/pages/TripsPage"));
 const PersonalPage = lazy(() => import("@/features/personal/pages/PersonalPage"));
 const TripHomePage = lazy(() => import("@/features/trips/pages/TripHomePage"));
+const EditTripPage = lazy(() => import("@/features/trips/components/edit/EditTripPage"));
 const ExperiencePage = lazy(() => import("@/features/experience/pages/ExperiencePage"));
 const InvitePage = lazy(() => import("@/features/sharing/pages/InvitePage"));
 
@@ -55,6 +56,17 @@ const children: RouteObject[] = [
       <RequireAuth>
         <RequireOnboarding>
           <TripHomePage />
+        </RequireOnboarding>
+      </RequireAuth>
+    ),
+  },
+  // Edición del viaje (solo owners; la página redirige a la Portada a los demás).
+  {
+    path: "trips/:tripId/editar",
+    element: (
+      <RequireAuth>
+        <RequireOnboarding>
+          <EditTripPage />
         </RequireOnboarding>
       </RequireAuth>
     ),
