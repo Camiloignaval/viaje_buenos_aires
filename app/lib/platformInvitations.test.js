@@ -503,7 +503,7 @@ test('acceptInvitation rechaza si el email de sesión no coincide (403) y no agr
   const { token, invitation } = seedInvitation();
   const cols = collections({ invitations: [invitation] });
   await assert.rejects(
-    acceptInvitation({ token, user: invitee({ email: 'otra@mail.com' }), collections: cols }),
+    acceptInvitation({ token, user: invitee({ email: 'otra@mail.com' }), collections: cols, now: '2026-07-11T00:00:00.000Z' }),
     /otro correo/,
   );
   assert.equal(cols.trips.docs[0].members.length, 1);
@@ -557,7 +557,7 @@ test('acceptInvitation devuelve 409 si el viaje ya está completo (cupo por carr
     members: [{ userId: OWNER_ID, role: 'owner' }, { userId: new ObjectId(), role: 'editor' }],
   });
   await assert.rejects(
-    acceptInvitation({ token, user: invitee(), collections: collections({ invitations: [invitation], trips: [fullTrip] }) }),
+    acceptInvitation({ token, user: invitee(), collections: collections({ invitations: [invitation], trips: [fullTrip] }), now: '2026-07-11T00:00:00.000Z' }),
     /ya está completo/,
   );
 });
@@ -585,7 +585,7 @@ test('declineInvitation es idempotente para el mismo usuario', async () => {
 test('declineInvitation rechaza email que no coincide (403)', async () => {
   const { token, invitation } = seedInvitation();
   await assert.rejects(
-    declineInvitation({ token, user: invitee({ email: 'otra@mail.com' }), collections: collections({ invitations: [invitation] }) }),
+    declineInvitation({ token, user: invitee({ email: 'otra@mail.com' }), collections: collections({ invitations: [invitation] }), now: '2026-07-11T00:00:00.000Z' }),
     /otro correo/,
   );
 });
