@@ -11,6 +11,8 @@ interface MemoryLightboxProps {
   onMovePrevious?: (index: number) => void;
   onMoveNext?: (index: number) => void;
   onUseAsHero?: (index: number) => void;
+  /** Copy honesto de la confirmación de borrado de una foto. */
+  removeConfirmation?: string;
 }
 
 // Visor accesible de una foto guardada: imagen grande, navegación anterior/
@@ -25,10 +27,16 @@ export function MemoryLightbox({
   onMovePrevious,
   onMoveNext,
   onUseAsHero,
+  removeConfirmation = "Esta foto se borrará. No se puede deshacer.",
 }: MemoryLightboxProps) {
   const [index, setIndex] = useState(() =>
     Math.min(Math.max(initialIndex, 0), Math.max(photos.length - 1, 0)),
   );
+  // La confirmación queda atada a la foto en la que se pidió: cambiar de foto
+  // la cancela, así nunca se borra otra.
+  const [confirmingRemoveAt, setConfirmingRemoveAt] = useState<number | null>(null);
+  const confirmingRemove = confirmingRemoveAt === index;
+  const setConfirmingRemove = (value: boolean) => setConfirmingRemoveAt(value ? index : null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const total = photos.length;
 
@@ -188,19 +196,32 @@ export function MemoryLightbox({
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5l7 7-7 7" /></svg>
               </button>
             ) : null}
-            {onRemove ? (
+            {onRemove && !confirmingRemove ? (
               <button
                 type="button"
                 className="memory-lightbox-manage-action memory-lightbox-remove"
                 aria-label="Eliminar esta foto"
                 title="Eliminar esta foto"
-                onClick={() => {
-                  onRemove(index);
-                  onClose();
-                }}
+                onClick={() => setConfirmingRemove(true)}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg>
               </button>
+            ) : null}
+            {onRemove && confirmingRemove ? (
+              // Borrar una foto es real (Art. 11): se confirma con calma, una vez.
+              <div className="memory-lightbox-confirm" role="group" aria-label="Confirmar el borrado de la foto">
+                <p>{removeConfirmation}</p>
+                <button type="button" autoFocus onClick={() => setConfirmingRemove(false)}>Dejarla</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRemove(index);
+                    onClose();
+                  }}
+                >
+                  Eliminar
+                </button>
+              </div>
             ) : null}
           </div>
         ) : null}

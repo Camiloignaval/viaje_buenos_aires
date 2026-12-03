@@ -5,7 +5,8 @@ import {
   createNoteMemoryReporting,
   loadMemories,
   toggleFavorite,
-  archiveMemory,
+  deleteMemory,
+  removePhotoFromMemory,
   updateMemory,
   promotePhotoUrl,
   replaceAllMemories,
@@ -75,21 +76,64 @@ describe("memoryStore", () => {
     expect(toggleFavorite("story-a", memory.id, storage)?.favorite).toBe(false);
   });
 
-  it("archiveMemory marca archived sin eliminarla, y loadMemories la oculta por defecto", () => {
+  it("deleteMemory deja una lápida sin contenido, oculta y lista para sincronizar", () => {
     const storage = fakeStorage();
-    const memory = createNoteMemory("story-a", "chapter-1", null, "Una nota archivable.", { storage });
-    archiveMemory("story-a", memory.id, storage);
-    expect(loadMemories("story-a", storage).length).toBe(0);
-    const withArchived = loadMemories("story-a", storage, { includeArchived: true });
-    expect(withArchived.length).toBe(1);
-    expect(withArchived[0].archived).toBe(true);
+    const memory = createNoteMemory("story-a", "chapter-1", null, "Algo íntimo.", {
+      storage,
+      photos: ["uuid-local", "https://res.cloudinary.com/x/a.jpg"],
+    });
+    const result = deleteMemory("story-a", memory.id, storage);
+    expect(result?.removedPhotos).toEqual(["uuid-local", "https://res.cloudinary.com/x/a.jpg"]);
+    expect(loadMemories("story-a", storage)).toEqual([]);
+    const [tombstone] = loadMemories("story-a", storage, { includeDeleted: true });
+    expect(tombstone.id).toBe(memory.id);
+    expect(tombstone.deletedAt).toEqual(expect.any(String));
+    expect(tombstone.deletedBy).toBe("this-device");
+    expect(tombstone.note).toBe("");
+    expect(tombstone.photos).toEqual([]);
+    expect(tombstone.dirty).toBe(true);
+    // Ya borrado: no se puede editar ni volver a borrar.
+    expect(updateMemory("story-a", memory.id, { note: "revivir" }, storage)).toBe(null);
+    expect(deleteMemory("story-a", memory.id, storage)).toBe(null);
   });
 
-  it("toggleFavorite y archiveMemory sobre un id inexistente no rompen", () => {
+  it("las Memorias archivadas antes (legacy) siguen ocultas por defecto, nunca se borran solas", () => {
+    const storage = fakeStorage();
+    const memory = createNoteMemory("story-a", "chapter-1", null, "Archivada vieja.", { storage });
+    replaceAllMemories("story-a", [{ ...memory, archived: true }], storage);
+    expect(loadMemories("story-a", storage)).toEqual([]);
+    expect(loadMemories("story-a", storage, { includeArchived: true })).toHaveLength(1);
+  });
+
+  it("removePhotoFromMemory deja lápida solo para fotos ya compartidas", () => {
+    const storage = fakeStorage();
+    const remote = "https://res.cloudinary.com/x/a.jpg";
+    const memory = createNoteMemory("story-a", "chapter-1", null, "n", { storage, photos: [remote, "uuid-local"] });
+    removePhotoFromMemory("story-a", memory.id, "uuid-local", storage);
+    const updated = removePhotoFromMemory("story-a", memory.id, remote, storage);
+    expect(updated?.photos).toEqual([]);
+    expect(updated?.photoTombstones).toEqual([
+      expect.objectContaining({ photo: remote, deletedBy: "this-device" }),
+    ]);
+    expect(updated?.dirty).toBe(true);
+  });
+
+  it("las ediciones marcan dirty; promover una URL también (el servidor debe recibirla)", () => {
+    const storage = fakeStorage();
+    const memory = createNoteMemory("story-a", "chapter-1", null, "n", { storage, photos: ["uuid"] });
+    replaceAllMemories("story-a", [{ ...memory, dirty: false }], storage);
+    promotePhotoUrl("story-a", memory.id, "uuid", "https://res.cloudinary.com/x/b.jpg", storage);
+    expect(loadMemories("story-a", storage)[0].dirty).toBe(true);
+    replaceAllMemories("story-a", [{ ...loadMemories("story-a", storage)[0], dirty: false }], storage);
+    toggleFavorite("story-a", memory.id, storage);
+    expect(loadMemories("story-a", storage)[0].dirty).toBe(true);
+  });
+
+  it("toggleFavorite y deleteMemory sobre un id inexistente no rompen", () => {
     const storage = fakeStorage();
     createNoteMemory("story-a", "chapter-1", null, "Una nota.", { storage });
     expect(toggleFavorite("story-a", "no-existe", storage)).toBe(null);
-    expect(archiveMemory("story-a", "no-existe", storage)).toBe(null);
+    expect(deleteMemory("story-a", "no-existe", storage)).toBe(null);
   });
 
   it("loadMemories tolera JSON corrupto y devuelve []", () => {
@@ -138,13 +182,13 @@ describe("memoryStore", () => {
     expect(memory.updatedAt).toBe(memory.createdAt);
   });
 
-  it("Épica 5: toggleFavorite y archiveMemory actualizan updatedAt", () => {
+  it("Épica 5: toggleFavorite y updateMemory actualizan updatedAt (solo para mostrar)", () => {
     const storage = fakeStorage();
     const memory = createNoteMemory("story-a", "chapter-1", null, "Una nota.", { storage });
     const favorited = toggleFavorite("story-a", memory.id, storage) as Memory;
     expect(favorited.updatedAt >= memory.updatedAt).toBe(true);
-    const archived = archiveMemory("story-a", memory.id, storage) as Memory;
-    expect(archived.updatedAt >= favorited.updatedAt).toBe(true);
+    const edited = updateMemory("story-a", memory.id, { note: "Otra." }, storage) as Memory;
+    expect(edited.updatedAt >= favorited.updatedAt).toBe(true);
   });
 
   it("Épica 5: promotePhotoUrl reemplaza el id local por la URL remota, sin tocar updatedAt", () => {

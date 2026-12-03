@@ -62,7 +62,11 @@ export interface ExperienceActions {
   removeStagedPhoto(chapterId: string, activityId: string | null, tempId: string): void;
   setPrimaryPhoto(chapterId: string, activityId: string | null, tempId: string): void;
   favoriteMemory(memoryId: string): void;
-  archiveMemory(memoryId: string): void;
+  /**
+   * Borra el recuerdo de verdad, para todos los miembros (lápida sincronizada,
+   * fotos borradas del teléfono y de Cloudinary). No se puede deshacer (Art. 11).
+   */
+  deleteMemory(memoryId: string): void;
   editMemoryNote(memoryId: string, note: string): void;
   addPhotosToMemory(memoryId: string, files: FileList): void;
   removeMemoryPhoto(memoryId: string, photoId: string): void;

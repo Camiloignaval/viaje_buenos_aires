@@ -13,7 +13,7 @@ function renderWithExperience(ui: React.ReactNode) {
     removeStagedPhoto: vi.fn(),
     setPrimaryPhoto: vi.fn(),
     favoriteMemory: vi.fn(),
-    archiveMemory: vi.fn(),
+    deleteMemory: vi.fn(),
     editMemoryNote: vi.fn(),
     addPhotosToMemory: vi.fn(),
     removeMemoryPhoto: vi.fn(),
@@ -191,7 +191,7 @@ describe("pliego multi-foto determinista", () => {
     };
     const actions: Partial<ExperienceActions> = {
       favoriteMemory: vi.fn(),
-      archiveMemory: vi.fn(),
+      deleteMemory: vi.fn(),
       editMemoryNote: vi.fn(),
       addPhotosToMemory: vi.fn(),
       removeMemoryPhoto: vi.fn(),
