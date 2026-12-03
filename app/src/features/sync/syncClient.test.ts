@@ -9,6 +9,7 @@ import {
   reattachPendingPhotos,
   saveSyncToken,
   syncNow,
+  syncTrip,
 } from "./syncClient";
 import { loadPhotoStatuses } from "./uploadStatusStore";
 import { createNoteMemory, loadMemories } from "@/features/album/data/memoryStore";
@@ -199,5 +200,104 @@ describe("syncNow — sin token", () => {
     const result = await syncNow(STORY);
     expect(result).toBeNull();
     expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("syncTrip — viaje conectado (cookie de sesión)", () => {
+  const TRIP = "665f1c2b9d3e4a0012345678";
+  const OTHER_DEVICE: Memory = {
+    id: "partner-memory",
+    storyId: TRIP,
+    chapterId: "chapter-2",
+    activityId: null,
+    note: "Desde el otro teléfono",
+    photos: [REMOTE],
+    videos: [],
+    favorite: false,
+    archived: false,
+    createdAt: "2026-07-19T12:00:00.000Z",
+    updatedAt: "2026-07-19T12:00:00.000Z",
+  };
+
+  function mockTripFetch(handlers: {
+    upload: () => Response | Promise<Response>;
+    sync?: (payload: { memories: Memory[]; chapterStatuses: Record<string, string> }) => Response;
+  }) {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const fn = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      if (url === `/api/trips/${TRIP}/media-upload`) return handlers.upload();
+      if (url === `/api/trips/${TRIP}/sync`) {
+        const payload = JSON.parse(String(init?.body));
+        return handlers.sync
+          ? handlers.sync(payload)
+          : jsonResponse(200, { chapterStatuses: payload.chapterStatuses, memories: payload.memories });
+      }
+      throw new Error(`endpoint no mockeado: ${url}`);
+    });
+    vi.stubGlobal("fetch", fn);
+    return { fn, calls };
+  }
+
+  it("sube la foto con la sesión, sincroniza y trae los recuerdos del otro dispositivo", async () => {
+    createNoteMemory(TRIP, "chapter-1", null, "nota", { photos: [LOCAL_ID] });
+    const { calls } = mockTripFetch({
+      upload: () => jsonResponse(201, { mediaAsset: { url: REMOTE } }),
+      sync: (payload) =>
+        jsonResponse(200, {
+          chapterStatuses: { ...payload.chapterStatuses, "chapter-1": "completed" },
+          memories: [...payload.memories, OTHER_DEVICE],
+        }),
+    });
+
+    const result = await syncTrip(TRIP);
+
+    const upload = calls.find((call) => call.url.endsWith("/media-upload"));
+    expect(upload?.init?.credentials).toBe("include");
+    const uploadBody = JSON.parse(String(upload?.init?.body));
+    expect(uploadBody).toMatchObject({ type: "image" });
+    expect(uploadBody.dataUrl).toMatch(/^data:image\//);
+    expect(uploadBody.memoryLegacyId).toBeTruthy();
+
+    const sync = calls.find((call) => call.url.endsWith("/sync"));
+    expect(sync?.init?.credentials).toBe("include");
+    expect(JSON.parse(String(sync?.init?.body)).memories[0].photos).toEqual([REMOTE]);
+
+    const stored = loadMemories(TRIP, undefined, { includeArchived: true });
+    expect(stored.map((m) => m.id)).toContain("partner-memory");
+    expect(stored.find((m) => m.note === "nota")?.photos).toEqual([REMOTE]);
+    expect(result?.chapterStatuses["chapter-1"]).toBe("completed");
+  });
+
+  it("sin sesión (401) no pierde nada local y deja la foto pendiente para reintentar", async () => {
+    createNoteMemory(TRIP, "chapter-1", null, "nota", { photos: [LOCAL_ID] });
+    mockTripFetch({
+      upload: () => jsonResponse(401, { error: "Sesión requerida" }),
+      sync: () => jsonResponse(401, { error: "Sesión requerida" }),
+    });
+
+    await syncTrip(TRIP);
+
+    const stored = loadMemories(TRIP, undefined, { includeArchived: true });
+    expect(stored).toHaveLength(1);
+    expect(stored[0].photos).toEqual([LOCAL_ID]);
+    expect(loadPhotoStatuses(TRIP)[LOCAL_ID]).toBe("failed");
+  });
+
+  it("un recuerdo guardado mientras viajaba la respuesta no se pisa", async () => {
+    createNoteMemory(TRIP, "chapter-1", null, "primero");
+    mockTripFetch({
+      upload: () => jsonResponse(201, { mediaAsset: { url: REMOTE } }),
+      sync: (payload) => {
+        // La persona guarda otro recuerdo antes de que vuelva la respuesta.
+        createNoteMemory(TRIP, "chapter-1", null, "durante el sync");
+        return jsonResponse(200, { chapterStatuses: {}, memories: payload.memories });
+      },
+    });
+
+    await syncTrip(TRIP);
+
+    const notes = loadMemories(TRIP).map((m) => m.note).sort();
+    expect(notes).toEqual(["durante el sync", "primero"]);
   });
 });

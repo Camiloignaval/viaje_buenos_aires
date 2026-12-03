@@ -10,6 +10,10 @@
 // payload para que ningún id local (UUID de IndexedDB ni blob:) viaje al backend;
 // los ids locales pendientes NO se borran del estado local — se reincorporan tras
 // la fusión para poder reintentar sin perder el Blob.
+//
+// Dos transportes comparten la misma receta: `syncNow` (legacy, `?token=` contra
+// /api/alaia/*) y `syncTrip` (viaje conectado, cookie de sesión contra
+// /api/trips/:tripId/media-upload y /api/trips/:tripId/sync).
 
 import { loadProgress, saveProgress } from "@/features/story/engine/progressStore";
 import {
@@ -19,6 +23,7 @@ import {
 } from "@/features/album/data/memoryStore";
 import { loadPhotoBlob } from "@/features/album/data/photoStore";
 import { setPhotoStatus, clearPhotoStatus } from "./uploadStatusStore";
+import { mergeChapterStatuses, mergeMemories } from "./syncMerge";
 import type { ChapterStatuses } from "@/features/story/engine/types";
 import type { Memory } from "@/features/album/data/types";
 
@@ -127,12 +132,81 @@ async function readErrorMessage(response: Response): Promise<string> {
  * un fallo deja la foto local intacta, marca su estado como `failed` y se loguea
  * con status/endpoint/storyId/photoId/mensaje.
  */
+/**
+ * Cómo habla un sync con su backend. Hay dos: el legacy por `?token=` contra
+ * /api/alaia/* y el de un viaje conectado (cookie de sesión) contra
+ * /api/trips/:tripId/*. El resto del recorrido —subir pendientes, sanitizar,
+ * fusionar sin perder nada local— es el mismo.
+ */
+interface SyncTransport {
+  photoEndpoint: string;
+  syncEndpoint: string;
+  uploadPhoto(dataUrl: string, memoryId: string): Promise<Response>;
+  /** Extrae la URL remota de la respuesta de subida. */
+  remoteUrlFrom(body: unknown): unknown;
+  postSync(chapterStatuses: ChapterStatuses, memories: Memory[]): Promise<Response>;
+}
+
+function legacyTransport(storyId: string, accessToken: string): SyncTransport {
+  return {
+    photoEndpoint: PHOTO_UPLOAD_ENDPOINT,
+    syncEndpoint: SYNC_ENDPOINT,
+    uploadPhoto: (dataUrl) =>
+      fetch(PHOTO_UPLOAD_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storyId, accessToken, image: dataUrl }),
+      }),
+    remoteUrlFrom: (body) => (body as { url?: unknown } | null)?.url,
+    postSync: (chapterStatuses, memories) =>
+      fetch(SYNC_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storyId, accessToken, chapterStatuses, memories }),
+      }),
+  };
+}
+
+export function tripPhotoUploadEndpoint(tripId: string): string {
+  return `/api/trips/${encodeURIComponent(tripId)}/media-upload`;
+}
+
+export function tripSyncEndpoint(tripId: string): string {
+  return `/api/trips/${encodeURIComponent(tripId)}/sync`;
+}
+
+function tripTransport(tripId: string): SyncTransport {
+  const photoEndpoint = tripPhotoUploadEndpoint(tripId);
+  const syncEndpoint = tripSyncEndpoint(tripId);
+  return {
+    photoEndpoint,
+    syncEndpoint,
+    // La sesión vive en una cookie HttpOnly: `credentials: "include"` siempre.
+    uploadPhoto: (dataUrl, memoryId) =>
+      fetch(photoEndpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "image", dataUrl, memoryLegacyId: memoryId }),
+      }),
+    remoteUrlFrom: (body) => (body as { mediaAsset?: { url?: unknown } } | null)?.mediaAsset?.url,
+    postSync: (chapterStatuses, memories) =>
+      fetch(syncEndpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chapterStatuses, memories }),
+      }),
+  };
+}
+
 async function uploadPendingPhotos(
   storyId: string,
-  accessToken: string,
+  transport: SyncTransport,
   memories: Memory[],
   onProgress?: SyncProgress,
 ): Promise<PhotoUploadOutcome[]> {
+  const PHOTO_UPLOAD_ENDPOINT = transport.photoEndpoint;
   const outcomes: PhotoUploadOutcome[] = [];
   for (const memory of memories) {
     for (const photoId of memory.photos ?? []) {
@@ -151,11 +225,7 @@ async function uploadPendingPhotos(
 
       let response: Response;
       try {
-        response = await fetch(PHOTO_UPLOAD_ENDPOINT, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ storyId, accessToken, image: await blobToDataUrl(blob) }),
-        });
+        response = await transport.uploadPhoto(await blobToDataUrl(blob), memory.id);
       } catch (networkError) {
         const message = networkError instanceof Error ? networkError.message : String(networkError);
         console.error("[alaia sync] fallo de red al subir foto", {
@@ -187,9 +257,9 @@ async function uploadPendingPhotos(
         continue;
       }
 
-      const body = (await response.json()) as { url?: unknown };
+      const remoteUrl = transport.remoteUrlFrom(await response.json().catch(() => null));
       // Solo se considera compartida si la respuesta trae una URL HTTPS remota válida.
-      if (!isRemotePhotoUrl(body.url)) {
+      if (!isRemotePhotoUrl(remoteUrl)) {
         console.error("[alaia sync] respuesta sin URL remota válida", {
           endpoint: PHOTO_UPLOAD_ENDPOINT,
           status: response.status,
@@ -203,9 +273,9 @@ async function uploadPendingPhotos(
         continue;
       }
 
-      promotePhotoUrl(storyId, memory.id, photoId, body.url);
+      promotePhotoUrl(storyId, memory.id, photoId, remoteUrl);
       clearPhotoStatus(storyId, photoId);
-      outcomes.push({ memoryId: memory.id, photoId, status: "uploaded", url: body.url });
+      outcomes.push({ memoryId: memory.id, photoId, status: "uploaded", url: remoteUrl });
       onProgress?.();
     }
   }
@@ -227,11 +297,33 @@ export async function syncNow(
   if (!accessToken) {
     return null;
   }
+  return runSync(storyId, legacyTransport(storyId, accessToken), onProgress);
+}
 
+/**
+ * Sync de un viaje conectado: misma receta que `syncNow`, pero autenticado con la
+ * cookie de sesión contra /api/trips/:tripId/media-upload y /api/trips/:tripId/sync
+ * (owner/editor). El scope local es el propio tripId. Un fallo (sin red, 401/403,
+ * Cloudinary caído) nunca borra nada local: queda pendiente y se reintenta.
+ */
+export async function syncTrip(
+  tripId: string,
+  onProgress?: SyncProgress,
+): Promise<SyncResult | null> {
+  if (!tripId) return null;
+  return runSync(tripId, tripTransport(tripId), onProgress);
+}
+
+async function runSync(
+  storyId: string,
+  transport: SyncTransport,
+  onProgress?: SyncProgress,
+): Promise<SyncResult> {
+  const SYNC_ENDPOINT = transport.syncEndpoint;
   // 1) Subir pendientes (promueve en local las que suben; deja las que fallan).
   const photoOutcomes = await uploadPendingPhotos(
     storyId,
-    accessToken,
+    transport,
     loadMemories(storyId, undefined, { includeArchived: true }),
     onProgress,
   );
@@ -245,11 +337,7 @@ export async function syncNow(
 
   let response: Response;
   try {
-    response = await fetch(SYNC_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ storyId, accessToken, chapterStatuses, memories: sanitizedMemories }),
-    });
+    response = await transport.postSync(chapterStatuses, sanitizedMemories);
   } catch (networkError) {
     const message = networkError instanceof Error ? networkError.message : String(networkError);
     console.error("[alaia sync] fallo de red al sincronizar", { endpoint: SYNC_ENDPOINT, storyId, message });
@@ -266,10 +354,26 @@ export async function syncNow(
     return { chapterStatuses, memories: localMemories, photoOutcomes };
   }
 
-  const merged = (await response.json()) as { chapterStatuses: ChapterStatuses; memories: Memory[] };
+  let merged: { chapterStatuses?: ChapterStatuses; memories?: Memory[] };
+  try {
+    merged = (await response.json()) as typeof merged;
+  } catch {
+    return { chapterStatuses, memories: localMemories, photoOutcomes };
+  }
+  if (!Array.isArray(merged?.memories)) {
+    return { chapterStatuses, memories: localMemories, photoOutcomes };
+  }
   // 4) Reincorporar los pendientes locales que se habían sanitizado del payload.
   const reconciledMemories = reattachPendingPhotos(merged.memories, localMemories);
-  saveProgress(storyId, merged.chapterStatuses);
-  replaceAllMemories(storyId, reconciledMemories);
-  return { chapterStatuses: merged.chapterStatuses, memories: reconciledMemories, photoOutcomes };
+  // 5) Mientras la red respondía, la persona pudo guardar algo nuevo: se vuelve a
+  //    fusionar contra lo local de AHORA (gana lo más reciente), nunca se pisa.
+  const currentLocal = loadMemories(storyId, undefined, { includeArchived: true });
+  const finalMemories = reattachPendingPhotos(
+    mergeMemories(reconciledMemories, currentLocal),
+    currentLocal,
+  );
+  const finalStatuses = mergeChapterStatuses(merged.chapterStatuses ?? {}, loadProgress(storyId));
+  saveProgress(storyId, finalStatuses);
+  replaceAllMemories(storyId, finalMemories);
+  return { chapterStatuses: finalStatuses, memories: finalMemories, photoOutcomes };
 }
