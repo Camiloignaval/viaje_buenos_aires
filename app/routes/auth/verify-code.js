@@ -5,6 +5,7 @@ import { sendPlatformError } from '../../lib/platformErrors.js';
 import {
   AUTH_CODE_MAX_ATTEMPTS,
   AUTH_CODE_TOO_MANY_ATTEMPTS_MESSAGE,
+  authCodeNotExpiredFilter,
   normalizeEmail,
   verifyAuthCodeHash,
 } from '../../lib/platformAuthCodes.js';
@@ -58,7 +59,7 @@ export function createVerifyCodeHandler(dependencies = {}) {
           {
             email,
             consumedAt: null,
-            expiresAt: { $gt: startedAt },
+            ...authCodeNotExpiredFilter(Date.parse(startedAt)),
             attempts: { $lt: AUTH_CODE_MAX_ATTEMPTS },
           },
           { $inc: { attempts: 1 }, $set: { updatedAt: startedAt } },
@@ -116,7 +117,13 @@ export function createVerifyCodeHandler(dependencies = {}) {
       }
       const user = await users.findOne({ email });
 
-      const token = createToken({ id: String(user._id), email: user.email });
+      // `sessionVersion` (0 si el usuario nunca cerró sesión) viaja en el JWT:
+      // requireUser rechaza tokens de una versión anterior (logout = revocar).
+      const token = createToken({
+        id: String(user._id),
+        email: user.email,
+        sessionVersion: Number(user.sessionVersion) || 0,
+      });
       const session = verifyToken(token);
       setCookie(res, token);
       return res.status(200).json({ user: publicUser(user), expiresAt: session.expiresAt });

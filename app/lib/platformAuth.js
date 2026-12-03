@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
-import { getTripsCollection, toObjectId } from './platformMongo.js';
+import { getTripsCollection, getUsersCollection, toObjectId } from './platformMongo.js';
 import { getPlatformConfig, requireConfigValue } from './platformConfig.js';
+import { sendPlatformError } from './platformErrors.js';
 
 export const SESSION_COOKIE_NAME = 'alaia_session';
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -44,6 +45,9 @@ export function createSessionToken(user, { secret, now = Date.now(), ttlSeconds 
   const payload = {
     sub: String(user.id),
     email: String(user.email).toLowerCase(),
+    // Versión de sesión del usuario al firmar. Logout la incrementa en Mongo
+    // y requireUser rechaza tokens con otra versión (revocación).
+    sv: normalizeSessionVersion(user.sessionVersion),
     iat: issuedAt,
     exp: issuedAt + ttlSeconds,
   };
@@ -82,7 +86,63 @@ export function verifySessionToken(token, { secret, now = Date.now() } = {}) {
     throw new AuthError('Sesión expirada.');
   }
 
-  return { userId: payload.sub, email: payload.email, expiresAt: new Date(payload.exp * 1000).toISOString() };
+  return {
+    userId: payload.sub,
+    email: payload.email,
+    // Tokens emitidos antes de existir `sv` equivalen a la versión 0.
+    sessionVersion: normalizeSessionVersion(payload.sv),
+    expiresAt: new Date(payload.exp * 1000).toISOString(),
+  };
+}
+
+export function normalizeSessionVersion(value) {
+  const version = Number(value);
+  return Number.isSafeInteger(version) && version >= 0 ? version : 0;
+}
+
+export const SESSION_REVOKED_MESSAGE = 'Tu sesión se cerró. Inicia sesión de nuevo.';
+
+/**
+ * Comprueba que la sesión siga vigente en Mongo: el usuario existe y su
+ * `sessionVersion` coincide con la del token. Una sola lectura por request
+ * (proyección mínima). Lanza AuthError si la sesión fue revocada.
+ */
+export async function assertSessionCurrent(session, { getUsersCollection: usersFor = getUsersCollection } = {}) {
+  let userId;
+  try {
+    userId = toObjectId(session.userId, 'userId');
+  } catch {
+    throw new AuthError('Sesión inválida.');
+  }
+  const users = await usersFor();
+  const user = await users.findOne({ _id: userId }, { projection: { sessionVersion: 1 } });
+  if (!user || normalizeSessionVersion(user.sessionVersion) !== session.sessionVersion) {
+    throw new AuthError(SESSION_REVOKED_MESSAGE);
+  }
+  return session;
+}
+
+/**
+ * Revoca TODAS las sesiones del usuario (todos los dispositivos): incrementa
+ * `sessionVersion`, con lo que cualquier JWT firmado antes deja de valer.
+ */
+// Solo revoca si el token presentado sigue vigente (misma versión): un token
+// ya revocado/robado no puede usarse para seguir cerrando las sesiones nuevas.
+export async function revokeUserSessions(
+  session,
+  { getUsersCollection: usersFor = getUsersCollection, now = () => new Date().toISOString() } = {},
+) {
+  const version = normalizeSessionVersion(session?.sessionVersion);
+  const users = await usersFor();
+  const result = await users.updateOne(
+    {
+      _id: toObjectId(session?.userId, 'userId'),
+      // Usuarios previos a esta columna no tienen el campo: equivalen a 0.
+      sessionVersion: version === 0 ? { $in: [0, null] } : version,
+    },
+    { $inc: { sessionVersion: 1 }, $set: { sessionsRevokedAt: now() } },
+  );
+  return (result?.matchedCount ?? 0) > 0;
 }
 
 export function parseCookies(cookieHeader = '') {
@@ -133,14 +193,25 @@ export function sendAuthError(res, error = new AuthError()) {
 }
 
 export async function requireUser(req, res, options = {}) {
+  let session;
   try {
-    return verifySessionToken(getSessionToken(req), options);
-  } catch (error) {
-    if (res) {
-      sendAuthError(res, error);
-      return null;
+    try {
+      session = verifySessionToken(getSessionToken(req), options);
+    } catch (error) {
+      // Token corrupto (JSON inválido, etc.) también es "sesión inválida".
+      throw error instanceof AuthError ? error : new AuthError('Sesión inválida.');
     }
-    throw error;
+    return await assertSessionCurrent(session, options);
+  } catch (error) {
+    if (!res) throw error;
+    if (error instanceof AuthError) {
+      sendAuthError(res, error);
+    } else {
+      // Falla de infraestructura (Mongo caído…): 5xx genérico, sin filtrar
+      // el mensaje interno y sin hacerle creer al cliente que se deslogueó.
+      sendPlatformError(res, error);
+    }
+    return null;
   }
 }
 
