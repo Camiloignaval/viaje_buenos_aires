@@ -33,6 +33,16 @@ export function storyRequestSummary(json = {}) {
   };
 }
 
+/**
+ * Enlace a Alaia Studio. Con ENABLE_AI_GENERATION activo, abre Studio con el
+ * viaje ya elegido (`?trip=`) para generar el borrador con IA en un clic.
+ */
+export function studioUrlFor(appUrl, tripId, config = getPlatformConfig()) {
+  if (!appUrl) return '';
+  const base = `${appUrl.replace(/\/+$/, '')}/admin.html`;
+  return config.flags?.enableAiGeneration && tripId ? `${base}?trip=${encodeURIComponent(tripId)}` : base;
+}
+
 export async function sendStoryRequestEmail({ to, brief, prompt, idempotencyKey } = {}) {
   const config = getPlatformConfig();
   const tripJson = JSON.stringify(brief.json, null, 2);
@@ -46,7 +56,7 @@ export async function sendStoryRequestEmail({ to, brief, prompt, idempotencyKey 
       prompt,
       tripJson,
       appUrl,
-      studioUrl: appUrl ? `${appUrl.replace(/\/+$/, '')}/admin.html` : '',
+      studioUrl: studioUrlFor(appUrl, brief.json.tripId, config),
     },
     tags: [{ name: 'notification_type', value: 'trip_story_request' }],
     idempotencyKey,
