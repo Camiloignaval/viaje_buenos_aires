@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { TravelOption } from "@/features/trips/data/travelOptions";
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
 // con tope (group). Nunca administrativa: sin checkboxes, solo texto + emoji
 // con un borde dorado tenue cuando está elegido.
 export function OptionGrid({ legend, options, selected, onChange, multiple = false, maxSelected }: Props) {
+  const baseId = useId();
+
   function handleClick(value: string) {
     if (!multiple) {
       onChange([value]);
@@ -35,6 +38,7 @@ export function OptionGrid({ legend, options, selected, onChange, multiple = fal
         {options.map((option) => {
           const isSelected = selected.includes(option.value);
           const isDisabled = multiple && !isSelected && maxSelected != null && selected.length >= maxSelected;
+          const descriptionId = option.description ? `${baseId}-${option.value}-description` : undefined;
           return (
             <button
               key={option.value}
@@ -42,6 +46,7 @@ export function OptionGrid({ legend, options, selected, onChange, multiple = fal
               role={multiple ? undefined : "radio"}
               aria-checked={multiple ? undefined : isSelected}
               aria-pressed={multiple ? isSelected : undefined}
+              aria-describedby={descriptionId}
               className={`option-chip${isSelected ? " is-selected" : ""}`}
               disabled={isDisabled}
               onClick={() => handleClick(option.value)}
@@ -50,7 +55,14 @@ export function OptionGrid({ legend, options, selected, onChange, multiple = fal
                 {option.emoji}
               </span>
               <span className="option-chip-label">{option.label}</span>
-              {option.description && <span className="option-chip-description">{option.description}</span>}
+              {/* La descripción se ve igual, pero no forma parte del nombre
+                  accesible: aria-hidden la saca del contenido y
+                  aria-describedby la anuncia como descripción. */}
+              {option.description && (
+                <span id={descriptionId} className="option-chip-description" aria-hidden="true">
+                  {option.description}
+                </span>
+              )}
             </button>
           );
         })}
