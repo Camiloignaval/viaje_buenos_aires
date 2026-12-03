@@ -14,6 +14,7 @@ import { rememberTrip } from "@/features/pwa/continuityStore";
 import { TripInvitePanel } from "@/features/sharing/components/TripInvitePanel";
 import type { StoryPackage } from "@/features/story/engine/types";
 import { ActiveTripHome } from "../components/ActiveTripHome";
+import { tripEditUrl } from "../components/edit/editTripData";
 import { resolveTripLifecycle } from "../lib/initialDestination";
 import { tripUrl } from "../lib/tripUrl";
 import type { Trip } from "../types";
@@ -74,6 +75,16 @@ function SettledTripHome(props: Readonly<{
               ? "Estamos preparando su historia. Les avisaremos por correo cuando esté lista."
               : "Tu historia todavía no está lista. Cuando esté disponible, vas a poder entrar desde aquí."}
           </p>
+        )}
+        {storyReady && trip.storyStatus === "needs-update" && (
+          <p className="active-trip-home-preparations alaia-reveal alaia-reveal-4">
+            Cambiaron las fechas del viaje: vamos a ajustar su historia con calma. Mientras tanto, pueden seguir leyéndola como está.
+          </p>
+        )}
+        {trip.role === "owner" && (
+          <Link className="trips-secondary-nav alaia-reveal alaia-reveal-4" to={tripEditUrl(trip.id)}>
+            Editar viaje
+          </Link>
         )}
         <TripInvitePanel trip={trip} />
       </div>

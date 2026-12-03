@@ -48,6 +48,31 @@ export function createTrip(input: CreateTripInput) {
   });
 }
 
+/**
+ * Lo que un owner puede editar después de crear el viaje (ver normalizeTripPatch
+ * en lib/platformTrips.js). Sin destino ni historia. `null`, `[]` o `""` en un
+ * opcional lo quita.
+ */
+export interface UpdateTripInput {
+  title?: string;
+  startDateTime?: string;
+  endDateTime?: string;
+  expectedTravelers?: number;
+  travelerNames?: string[];
+  specialOccasion?: CreateTripSpecialOccasion | null;
+  travelPace?: CreateTripTravelPace | null;
+  travelContext?: string;
+  accommodation?: TripAccommodation | null;
+}
+
+/** Edita un viaje (solo owners; el server responde 403 a los demás). */
+export function updateTrip(tripId: string, input: UpdateTripInput) {
+  return platformRequest<{ trip: Trip }>(`/api/trips/${encodeURIComponent(tripId)}`, {
+    method: "PATCH",
+    body: input,
+  });
+}
+
 /** Detalle de un viaje. 403 si no existe o no eres miembro (indistinguibles desde el cliente). */
 export function getTrip(tripId: string) {
   return platformRequest<{ trip: Trip }>(

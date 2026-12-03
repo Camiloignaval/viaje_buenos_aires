@@ -12,6 +12,7 @@ import {
   publicTripSummary,
   roleForUser,
   storyStatusFor,
+  tripPatchUpdate,
 } from './platformTrips.js';
 
 const BA_ID = 'ba-2026';
@@ -253,18 +254,104 @@ test('roleForUser: el creador es owner; otro usuario no tiene rol (no es miembro
   assert.equal(publicTripSummary(trip, stranger).role, null);
 });
 
-test('normalizeTripPatch conserva Story en cambios neutros y la limpia al cambiar destino', () => {
+test('normalizeTripPatch conserva Story en cambios neutros y no permite cambiar el destino', () => {
   const currentTrip = { ...validInput(), destination: BA_DESTINATION, baseStoryId: BA_ID };
   assert.deepEqual(
     normalizeTripPatch({ title: ' Nuevo ', status: 'archived', ignored: true }, { currentTrip }),
     { title: 'Nuevo', status: 'archived' }
   );
-  assert.deepEqual(normalizeTripPatch({ destination: PARIS_DESTINATION }, { currentTrip }), {
-    destination: { ...PARIS_DESTINATION, countryCode: 'FR' },
+  assert.throws(() => normalizeTripPatch({ destination: PARIS_DESTINATION }, { currentTrip }), /destino no se puede cambiar/);
+  // Reenviar el mismo destino se tolera (formularios que mandan todo).
+  assert.deepEqual(normalizeTripPatch({ destination: BA_DESTINATION, title: 'X' }, { currentTrip }), { title: 'X' });
+  assert.throws(() => normalizeTripPatch({ status: 'deleted' }), /Status de viaje inválido/);
+});
+
+const NOW = '2026-12-03T10:00:00.000Z';
+
+function ownedTrip(overrides = {}) {
+  return {
+    ...validInput(),
+    destination: BA_DESTINATION,
     baseStoryId: null,
     storyStatus: 'requested',
+    members: [{ userId: new ObjectId(), role: 'owner' }],
+    ...overrides,
+  };
+}
+
+test('normalizeTripPatch edita fechas y valida que la vuelta sea después de la llegada', () => {
+  const currentTrip = ownedTrip();
+  assert.deepEqual(normalizeTripPatch({ startDateTime: '2026-07-19T10:00', endDateTime: '2026-07-22T20:00' }, { currentTrip, now: NOW }), {
+    startDateTime: '2026-07-19T10:00',
+    endDateTime: '2026-07-22T20:00',
   });
-  assert.throws(() => normalizeTripPatch({ status: 'deleted' }), /Status de viaje inválido/);
+  // Solo una de las dos fechas: se combina con la guardada.
+  assert.deepEqual(normalizeTripPatch({ endDateTime: '2026-07-23T08:00' }, { currentTrip }), { endDateTime: '2026-07-23T08:00' });
+  assert.throws(() => normalizeTripPatch({ endDateTime: '2026-07-18T09:00' }, { currentTrip }), /vuelta debe ser después/);
+  assert.throws(() => normalizeTripPatch({ startDateTime: '18/07/2026' }, { currentTrip }), /fecha y hora de llegada es inválida/);
+  // Mismas fechas ⇒ sin cambios.
+  assert.deepEqual(normalizeTripPatch({ startDateTime: currentTrip.startDateTime, endDateTime: currentTrip.endDateTime }, { currentTrip }), {});
+});
+
+test('normalizeTripPatch marca la historia publicada como needs-update al cambiar fechas, sin tocar baseStoryId', () => {
+  const ready = ownedTrip({ baseStoryId: BA_ID, storyStatus: 'ready' });
+  const patch = normalizeTripPatch({ startDateTime: '2026-07-19T10:00' }, { currentTrip: ready, now: NOW });
+  assert.equal(patch.storyStatus, 'needs-update');
+  assert.equal(patch.storyNeedsUpdateAt, NOW);
+  assert.equal('baseStoryId' in patch, false);
+  // Legacy sin storyStatus pero con historia también cuenta como publicada.
+  assert.equal(normalizeTripPatch({ startDateTime: '2026-07-19T10:00' }, { currentTrip: ownedTrip({ baseStoryId: BA_ID, storyStatus: undefined }) }).storyStatus, 'needs-update');
+  // Sin historia publicada, o cambios que no son fechas: el estado no se toca.
+  assert.equal('storyStatus' in normalizeTripPatch({ startDateTime: '2026-07-19T10:00' }, { currentTrip: ownedTrip() }), false);
+  assert.equal('storyStatus' in normalizeTripPatch({ title: 'Otro', travelPace: 'slow' }, { currentTrip: ready }), false);
+});
+
+test('normalizeTripPatch: expectedTravelers nunca menos que los miembros actuales ni más que el máximo', () => {
+  const currentTrip = ownedTrip({ members: [{ role: 'owner' }, { role: 'editor' }, { role: 'editor' }] });
+  assert.deepEqual(normalizeTripPatch({ expectedTravelers: 4 }, { currentTrip }), { expectedTravelers: 4 });
+  assert.deepEqual(normalizeTripPatch({ expectedTravelers: 3 }, { currentTrip }), { expectedTravelers: 3 });
+  assert.throws(() => normalizeTripPatch({ expectedTravelers: 2 }, { currentTrip }), /Ya son 3 en este viaje/);
+  assert.throws(() => normalizeTripPatch({ expectedTravelers: 51 }, { currentTrip }), /cantidad de personas es inválida/);
+});
+
+test('normalizeTripPatch: ocasión especial dentro de las nuevas fechas', () => {
+  const currentTrip = ownedTrip({ specialOccasion: { kind: 'birthday', date: '2026-07-19' } });
+  assert.deepEqual(
+    normalizeTripPatch({ startDateTime: '2026-07-20T10:00', endDateTime: '2026-07-24T10:00', specialOccasion: { kind: 'birthday', date: '2026-07-22' } }, { currentTrip }),
+    { startDateTime: '2026-07-20T10:00', endDateTime: '2026-07-24T10:00', specialOccasion: { kind: 'birthday', date: '2026-07-22' } },
+  );
+  assert.throws(
+    () => normalizeTripPatch({ startDateTime: '2026-07-20T10:00', endDateTime: '2026-07-24T10:00', specialOccasion: { kind: 'birthday', date: '2026-07-19' } }, { currentTrip }),
+    /debe caer dentro del viaje/,
+  );
+  // Si cambian las fechas y la ocasión guardada queda afuera, se pide ajustarla.
+  assert.throws(() => normalizeTripPatch({ startDateTime: '2026-07-20T10:00', endDateTime: '2026-07-24T10:00' }, { currentTrip }), /quedó fuera de las nuevas fechas/);
+});
+
+test('normalizeTripPatch edita campos narrativos y permite quitarlos (null ⇒ $unset)', () => {
+  const currentTrip = ownedTrip({ travelerNames: ['Ana'], travelPace: 'slow', travelContext: 'Algo', accommodation: { type: 'hotel', name: 'H' } });
+  const patch = normalizeTripPatch(
+    { travelerNames: [' Ana ', 'Luis'], travelPace: 'intense', travelContext: ' Primera vez juntos ', accommodation: { type: 'neighborhood', neighborhood: 'Palermo' } },
+    { currentTrip },
+  );
+  assert.deepEqual(patch, {
+    travelerNames: ['Ana', 'Luis'],
+    travelPace: 'intense',
+    travelContext: 'Primera vez juntos',
+    accommodation: { type: 'neighborhood', neighborhood: 'Palermo' },
+  });
+  const cleared = normalizeTripPatch({ travelerNames: [], travelPace: null, travelContext: '', specialOccasion: null, accommodation: null }, { currentTrip });
+  assert.deepEqual(tripPatchUpdate(cleared, { now: NOW }), {
+    $set: { updatedAt: NOW },
+    $unset: { travelerNames: '', travelPace: '', travelContext: '', specialOccasion: '', accommodation: '' },
+  });
+  assert.deepEqual(tripPatchUpdate({ title: 'T' }, { now: NOW }), { $set: { title: 'T', updatedAt: NOW } });
+  assert.throws(() => normalizeTripPatch({ travelPace: 'rapidísimo' }, { currentTrip }), /ritmo del viaje es inválido/);
+});
+
+test('publicTripSummary expone storyStatus needs-update', () => {
+  assert.equal(publicTripSummary({ _id: new ObjectId(), baseStoryId: BA_ID, storyStatus: 'needs-update' }, null).storyStatus, 'needs-update');
+  assert.equal(storyStatusFor({ baseStoryId: BA_ID, storyStatus: 'needs-update' }), 'needs-update');
 });
 
 test('normalizeTripPatch ignora baseStoryId: un viajero nunca puede asignarse una historia', () => {

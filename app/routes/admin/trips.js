@@ -16,6 +16,10 @@ export function storyStatusFilter(storyStatus) {
       $or: [{ storyStatus: STORY_STATUSES.ready }, { storyStatus: { $exists: false }, baseStoryId: { $nin: [null, ''] } }],
     };
   }
+  // Viajes cuya historia publicada quedó desalineada tras editar las fechas.
+  if (storyStatus === 'needs-update') {
+    return { storyStatus: 'needs-update' };
+  }
   return {};
 }
 

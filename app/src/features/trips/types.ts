@@ -60,8 +60,10 @@ export interface TripMember {
 }
 
 // Estado editorial de la historia: "requested" mientras el equipo la prepara,
-// "ready" cuando tiene baseStoryId publicado. El server lo deriva en legacy.
-export type StoryStatus = "requested" | "ready";
+// "ready" cuando tiene baseStoryId publicado; "needs-update" cuando cambiaron
+// las fechas después de publicarla (sigue legible mientras el equipo la ajusta).
+// El server lo deriva en legacy.
+export type StoryStatus = "requested" | "ready" | "needs-update";
 
 export type SpecialOccasionKind = "birthday" | "anniversary" | "proposal" | "other";
 

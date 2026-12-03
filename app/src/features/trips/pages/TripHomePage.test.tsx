@@ -168,6 +168,31 @@ describe("TripHomePage (Portada del viaje)", () => {
     expect(screen.queryByText(/estamos preparando su historia/i)).not.toBeInTheDocument();
   });
 
+  it("owner ve 'Editar viaje'; un miembro editor no", async () => {
+    getTrip.mockResolvedValue({ trip: trip({ baseStoryId: null }) });
+    const { unmount } = renderPortada();
+    expect(await screen.findByRole("link", { name: "Editar viaje" })).toHaveAttribute("href", "/trips/trip-1/editar");
+    unmount();
+
+    getTrip.mockResolvedValue({ trip: trip({ baseStoryId: null, role: "editor" }) });
+    renderPortada();
+    await screen.findByRole("heading", { name: "Buenos Aires en familia" });
+    expect(screen.queryByRole("link", { name: "Editar viaje" })).not.toBeInTheDocument();
+  });
+
+  it("NEEDS-UPDATE: la historia sigue legible y se avisa con calma que se ajustará", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-10T15:00:00.000Z"));
+    const { demoStoryPackage } = await import("@/features/experience/data/demoStory");
+    getTrip.mockResolvedValue({ trip: trip({ storyStatus: "needs-update" }) });
+    getStory.mockResolvedValue({ story: { storyId: "ba-2026", storyPackage: demoStoryPackage } });
+
+    renderPortada();
+
+    expect(await screen.findByText(/vamos a ajustar su historia con calma/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Entrar al viaje" })).toHaveAttribute("href", "/experience?tripId=trip-1");
+  });
+
   it("NOT-FOUND: viaje inexistente/no accesible → estado honesto not-found", async () => {
     getTrip.mockRejectedValue(new PlatformApiError("403", 403, "/api/trips/trip-1"));
 
