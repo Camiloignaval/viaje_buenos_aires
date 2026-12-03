@@ -207,6 +207,29 @@ export async function notifyTripStoryReady(
   return { success: results.every((result) => result.success || result.skipped), results };
 }
 
+/**
+ * Alerta de operaciones por un error inesperado (cliente o servidor). La
+ * idempotencyKey la arma lib/clientErrors.js con huella + hora, así que
+ * sendOnce garantiza como máximo un correo por huella por hora.
+ */
+export async function notifySystemAlert(
+  { idempotencyKey, report },
+  { config = getPlatformConfig(), deliver = sendOnce, send } = {},
+) {
+  if (!isFeatureEnabled(FEATURE_FLAGS.SYSTEM_ALERTS, { config })) {
+    return { success: true, skipped: true, reason: 'SYSTEM_ALERTS_DISABLED' };
+  }
+  const to = config.email.operationsAlertEmail;
+  if (!to) return { success: true, skipped: true, reason: 'OPERATIONS_ALERT_EMAIL_MISSING' };
+  const sender = send ?? (await import('../email/senders/sendSystemAlertEmail.js')).sendSystemAlertEmail;
+  return deliver({
+    idempotencyKey,
+    type: NOTIFICATION_TYPES.UNEXPECTED_ERROR,
+    to,
+    send: () => sender({ to, report, appUrl: config.app.baseUrl || undefined, idempotencyKey }),
+  });
+}
+
 export async function notify(type, payload) {
   if (type === NOTIFICATION_TYPES.NEW_FEEDBACK) {
     return notifyNewFeedback(payload);
