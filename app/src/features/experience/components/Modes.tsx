@@ -25,6 +25,7 @@ import { VisibleCompanionExperience } from "./VisibleCompanionExperience";
 import { LivingMemoryMoment } from "./LivingMemoryMoment";
 import { resolveChapterContent } from "@/features/story/engine/chapterContent";
 import { getChapterReferenceDate } from "@/features/story/engine/storyProgress";
+import { resolveStoryMediaUrl } from "@/features/story/engine/storyMedia";
 import { ChapterStatus } from "@/features/story/engine/types";
 import type { Chapter, SpecialChapter } from "@/features/story/engine/types";
 import type { Memory } from "@/features/album/data/types";
@@ -36,9 +37,20 @@ import { assignPhotoSpots, resolveDayPassageLayouts } from "../lib/dayLived";
 
 // Espejo de renderPreTrip.
 export function PreTrip() {
-  const { showingPreparations, coverIntroState } = useExperienceCtx();
+  const { showingPreparations, coverIntroState, storyPackage } = useExperienceCtx();
   if (showingPreparations) {
     return <PreparationsPage />;
+  }
+  // Una historia sin video de apertura (lo normal en las escritas a medida) no
+  // tiene intro que reproducir: la portada (título, bienvenida, cuenta) se lee
+  // como página fija sobre el índice, en vez de saltarse en silencio.
+  if (!resolveStoryMediaUrl(storyPackage.assets?.introVideo)) {
+    return (
+      <div className="book book-pretrip">
+        <StaticCover />
+        <IndexPage />
+      </div>
+    );
   }
   if (
     coverIntroState === "video" ||
@@ -91,6 +103,13 @@ export function InProgress() {
     content.photoSpots,
   );
   const walkingIndex = layouts.findIndex(({ composition }) => composition === "caminado");
+  // Los hallazgos y el plan B del día viven al margen del pasaje caminado. Si el
+  // día no tiene uno (lo común cuando cada parada trae su mapa), se anclan al
+  // primer Pleno que no sea el último pasaje, para que no se pierdan en silencio.
+  const fallbackNotesIndex = layouts.findIndex(
+    ({ composition }, index) => composition === "pleno" && index !== activities.length - 1,
+  );
+  const notesIndex = walkingIndex >= 0 ? walkingIndex : fallbackNotesIndex;
   const firstGastronomyIndex = activities.findIndex(({ activity }) =>
     /gastronom[ií]a|comida|almuerzo|cena/i.test(`${activity.category ?? ""} ${activity.title}`),
   );
@@ -161,11 +180,11 @@ export function InProgress() {
                   memoryEnabled={memoryEnabled}
                   dateLabel={dayStamp}
                   traditions={index === firstGastronomyIndex ? chapter.traditions : undefined}
-                  discoveries={index === walkingIndex ? chapter.microDiscoveries : undefined}
+                  discoveries={index === notesIndex ? chapter.microDiscoveries : undefined}
                   collectionItems={index === lastPassageIndex ? lastPassageCollectionItems : undefined}
                   relatedPlaces={index === lastPassageIndex ? content.relatedPlaces : undefined}
                   notes={
-                    index === walkingIndex
+                    index === notesIndex
                       ? [
                           ...(chapter.planB ? [{ label: "Si el día cambia", text: chapter.planB }] : []),
                           ...(chapter.extraTime ? [{ label: "Si queda tiempo", text: chapter.extraTime }] : []),

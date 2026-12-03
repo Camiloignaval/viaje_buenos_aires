@@ -54,6 +54,7 @@ import type {
   PhotoSyncStatus,
 } from "../experienceTypes";
 import { prefersReducedMotion } from "@/lib/prefersReducedMotion";
+import { resolveStoryMediaUrl } from "@/features/story/engine/storyMedia";
 
 /**
  * Borra del teléfono los Blob de fotos locales que ya ningún recuerdo usa
@@ -384,6 +385,12 @@ export function useExperience(
   // Inicializa el estado de la intro según el modo (espejo del bloque en renderNow).
   useEffect(() => {
     if (view.currentMode === StoryMode.PRE_TRIP && coverIntroState === "idle") {
+      // Sin video de apertura no hay intro que reproducir: la portada queda fija
+      // arriba del índice (ver PreTrip) y no se fuerza el salto al índice.
+      if (!resolveStoryMediaUrl(storyPackage.assets?.introVideo)) {
+        setCoverIntroState("done");
+        return;
+      }
       let seen = false;
       try {
         seen = window.sessionStorage.getItem(introSeenKey) === "1";
@@ -406,6 +413,7 @@ export function useExperience(
   }, [
     view.currentMode,
     coverIntroState,
+    storyPackage.assets?.introVideo,
     introSeenKey,
     markIntroSeen,
     scheduleIndexUnlock,

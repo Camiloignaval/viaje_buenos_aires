@@ -12,7 +12,7 @@ export const STORY_PROMPT_TEMPLATE = `Eres el equipo editorial de Alaia. Alaia n
 
 # Tu entrega
 
-Devuelve SOLO un objeto JSON válido. Sin texto antes ni después, sin comentarios, sin bloques de código markdown. Si algo no lo sabes con certeza, omite el campo: nunca lo inventes.
+Devuelve SOLO un objeto JSON válido. Sin texto antes ni después, sin comentarios, sin bloques de código markdown. Si algo no lo sabes con certeza, omite el campo: nunca lo inventes. Nunca uses null ni texto vacío: un campo opcional que no tienes simplemente no va.
 
 # Identidad del paquete (obligatorio, exacto)
 
@@ -25,6 +25,7 @@ Devuelve SOLO un objeto JSON válido. Sin texto antes ni después, sin comentari
 - "metadata.destination": la ciudad del viaje. "metadata.destinationCountryCode": el código ISO del país.
 - "metadata.title": un título breve y editorial (ej. "Lisboa, 2027").
 - "metadata.travelerNames": solo si el brief trae nombres; nunca inventes nombres.
+- "metadata.accommodation": solo si el brief trae alojamiento: { "name", "neighborhood", "coordinates": { "lat", "lng" } } copiando los datos del brief (latitude → lat, longitude → lng). Omite lo que el brief no traiga.
 
 # Estructura (Story Package v1.4)
 
@@ -34,14 +35,33 @@ Campos raíz obligatorios: storyId, schemaVersion, metadata, storyMood, unlockRu
 - "unlockRulesDefault": { "requiresDateReached": true, "requiresPreviousChapterCompleted": false, "localTime": "07:00" }
 - "chapters": exactamente {{CHAPTER_COUNT}} capítulos, uno por día calendario, en este orden:
 {{CHAPTER_DAYS}}
-  Cada capítulo: { "id", "order", "title", "date", "copy": { "open", "close" }, "activities": [...], "microDiscoveries": [...], "nightNote", "planB", "suggestedMemories": [...] }.
-  - El primer día considera la hora de llegada y el último la hora de regreso: no llenes horas que no existen.
-  - "activities": 2 a 5 por día. Cada una: { "id" (único en TODO el paquete, ej. "act-2-1"), "title", "moment", "description", "insight", "timeWindow", "category", "location": { "name", "googleMapsUrl" }, "practical": { "estimatedDuration", "reservation", "weatherNote", "experienceTip" } }. Usa solo lugares reales y verificables; si dudas de que exista, no lo incluyas.
-  - "suggestedMemories": 1 a 3 invitaciones suaves a guardar un recuerdo: { "id", "relatedActivityId", "type": "photo" | "video" | "note", "prompt" }.
-- "specialChapter" (solo si el brief trae una ocasión especial): { "id": "chapter-special", "order": {{SPECIAL_ORDER}}, "title", "kind": "epilogue", "date": "<fecha de la ocasión o el día siguiente al regreso>", "unlockRule": { "requiresDateReached": true, "requiresPreviousChapterCompleted": false }, "breaksNarrativeRules": { "hasSchedule": false, "hasMap": false, "hasItinerary": false }, "copy": { "open", "close" }, "prompts": [...] }. Cada prompt es { "id", "label", "type": "retrospective" | "creation" } y, según su tipo, "retrospectiveSource" + "selectionPrompt" o "memoryType" + "creationPrompt". Nunca una calificación ni un puntaje.
-- "placesCatalog" (opcional): { "restaurants": [...], "cafes": [...] } con { "id", "name", "priceLevel": "$".."$$$$", "location": { "name", "googleMapsUrl" }, "recommendation" }.
-- "checklist" (opcional): [{ "id", "category", "label" }] — lo esencial para este viaje, sin alarmismo.
-- "baseCopy": { "welcomeMessage", "dailyOpenTemplate", "dailyCloseTemplate", "finalLetter" }.
+  Cada capítulo: { "id", "order", "title", "date", "copy": { "open", "close" }, "activities": [...], "microDiscoveries": [...], "nightNote", "planB", "suggestedMemories": [...] } y, si el día lo merece, "ourMoment" (una frase íntima para el momento de ustedes dos o del grupo).
+  - El primer día considera la hora de llegada y el último la hora de regreso: no llenes horas que no existen (deja margen para llegar al hotel y para ir al aeropuerto o la estación).
+  - "activities": 2 a 5 por día. Cada una: { "id" (único en TODO el paquete, ej. "act-2-1"), "title", "moment", "description", "insight", "timeWindow", "category", "location", "practical" }. Usa solo lugares reales y verificables; si dudas de que exista, no lo incluyas.
+    - "moment": cuándo ocurre, en palabras (ej. "Media mañana", "Al caer la tarde").
+    - "timeWindow": hora local en 24 h, "HH:MM" o "HH:MM–HH:MM" (ej. "10:30" o "13:00–14:30").
+    - "category": una de "llegada", "traslado", "gastronomía", "cultura", "caminata", "mirador", "pausa", "compras", "noche".
+    - "location": { "name", "googleMapsUrl", "neighborhood", "coordinates": { "lat", "lng" } }. "name" es el nombre del lugar; "googleMapsUrl" una búsqueda de Google Maps del lugar (https://www.google.com/maps/search/?api=1&query=...). Incluye "coordinates" (grados decimales con al menos 4 decimales) y "neighborhood" (el barrio) solo cuando estés seguro; si dudas, omítelos.
+    - "fixedTime": true cuando la hora no se puede mover (reserva con hora, entrada con horario, función, traslado). Si la hora es flexible, omite el campo.
+    - "practical": { "estimatedDuration", "howToGetThere", "reservation", "weatherNote", "experienceTip" }, todos opcionales. "howToGetThere" es breve y parte de la parada anterior (ej. "10 min a pie desde el anterior", "Tranvía 28, unos 15 min"). "reservation" es texto ("Necesaria", "Recomendada", "No suele ser necesaria").
+    - "relatedPlaceId" (opcional): el id de un lugar de "placesCatalog" cuando la actividad ocurre ahí.
+  - "suggestedMemories": 1 a 3 invitaciones suaves a guardar un recuerdo: { "id", "relatedActivityId" (opcional), "type": "photo" | "note", "prompt" }.
+- "specialChapter" (solo si el brief trae una ocasión especial): es el epílogo del viaje, no un día más. { "id": "chapter-special", "order": {{SPECIAL_ORDER}}, "title", "kind": "epilogue", "date": "{{SPECIAL_DATE}}", "unlockRule": { "requiresDateReached": true, "requiresPreviousChapterCompleted": false }, "breaksNarrativeRules": { "hasSchedule": false, "hasMap": false, "hasItinerary": false }, "copy": { "open", "close" }, "prompts": [...] }. La ocasión en sí se vive con delicadeza dentro del capítulo de su fecha; el epílogo la recuerda después. Cada prompt tiene "id", "label" y una de estas formas, sin otros valores:
+  - Elegir una foto del viaje: { "type": "retrospective", "retrospectiveSource": "memory", "sourceCategory": "photo", "selectionPrompt" }.
+  - Elegir un lugar: { "type": "retrospective", "retrospectiveSource": "place", "sourceCategory": "restaurants" | "cafes", "selectionPrompt" } (solo si "placesCatalog" trae lugares de esa categoría).
+  - Escribir o guardar algo nuevo: { "type": "creation", "memoryType": "note" | "photo", "creationPrompt" }.
+  Nunca una calificación ni un puntaje.
+- "placesCatalog" (opcional): { "restaurants": [...], "cafes": [...] } con { "id", "name", "priceLevel": "$".."$$$$", "relatedChapterId": "<capítulo donde aparece>", "location": { "name", "googleMapsUrl", "neighborhood", "coordinates" }, "recommendation" }.
+- "budget": { "currency": "<código ISO de la moneda local del destino, ej. EUR>" }.
+- "checklist" (opcional): [{ "id", "category", "label" }] — lo esencial para este viaje, sin alarmismo. "category" debe ser exactamente "Documentos", "Equipaje", "Apps instaladas" o "Dinero"; otras categorías no se muestran.
+- "baseCopy": { "welcomeMessage", "dailyOpenTemplate", "dailyCloseTemplate", "finalLetter" }. "finalLetter" se lee cuando el viaje terminó: una carta breve que invita a recordar, sin narrar lo que pasó.
+
+# Cada día es un recorrido
+
+- Piensa cada día como una ruta geográfica: agrupa las actividades por barrio y ordénalas para que se encadenen sin idas y vueltas por la ciudad.
+- Si el brief trae alojamiento, empieza el día cerca de él y termina cerca de él cuando sea posible.
+- Deja tiempos realistas de traslado entre paradas (a pie o en transporte) y que "timeWindow" los respete.
+- Si el brief dice que les gusta caminar, prefiere tramos a pie razonables (en total, unos 6 km al día como máximo) y usa transporte para los saltos largos.
 
 # Media
 
@@ -237,7 +257,8 @@ export function buildStoryBrief(trip, owner = null) {
   }
   if (trip.accommodation) {
     const stay = trip.accommodation;
-    lines.push(`- **Alojamiento:** ${[ACCOMMODATION_LABELS[stay.type] ?? stay.type, stay.name, stay.address, stay.neighborhood].filter(Boolean).join(' · ')}`);
+    const coordinates = Number.isFinite(stay.latitude) && Number.isFinite(stay.longitude) ? `${stay.latitude}, ${stay.longitude}` : '';
+    lines.push(`- **Alojamiento:** ${[ACCOMMODATION_LABELS[stay.type] ?? stay.type, stay.name, stay.address, stay.neighborhood, coordinates].filter(Boolean).join(' · ')}`);
   }
   if (trip.travelContext) lines.push(`- **Contexto del viajero:** ${trip.travelContext}`);
   if (owner) lines.push(`- **Creado por:** ${[owner.displayName ?? owner.name, owner.email].filter(Boolean).join(' · ')}`);
@@ -248,6 +269,14 @@ export function buildStoryBrief(trip, owner = null) {
 
 function fill(template, values) {
   return template.replace(/\{\{([A-Z_]+)\}\}/g, (match, key) => (key in values ? String(values[key]) : match));
+}
+
+/** Día calendario siguiente (YYYY-MM-DD) o '' si la fecha no es válida. */
+export function nextCalendarDay(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) return '';
+  const cursor = new Date(`${date}T12:00:00Z`);
+  cursor.setUTCDate(cursor.getUTCDate() + 1);
+  return cursor.toISOString().slice(0, 10);
 }
 
 /** Prompt completo (español) para pedirle a una IA el Story Package del viaje. */
@@ -264,6 +293,9 @@ export function buildStoryPrompt(brief) {
     CHAPTER_COUNT: days.length,
     CHAPTER_DAYS: chapterDays,
     SPECIAL_ORDER: days.length + 1,
+    // El epílogo se abre el día siguiente al regreso: la ocasión (siempre dentro
+    // del viaje) se vive en el capítulo de su fecha, no en un capítulo paralelo.
+    SPECIAL_DATE: nextCalendarDay(json.dates?.endDate),
     BRIEF_MARKDOWN: markdown,
     BRIEF_JSON: JSON.stringify(json, null, 2),
   });

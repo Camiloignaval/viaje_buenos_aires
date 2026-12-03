@@ -223,6 +223,29 @@ test('publicar acepta el JSON como string', async () => {
   assert.equal(res.statusCode, 200);
 });
 
+test('publicar incluye avisos de recorrido sin bloquear la publicación', async () => {
+  const at = (id, lat, lng) => ({ id, title: id, location: { name: id, coordinates: { lat, lng } } });
+  const zigzag = storyPackage({
+    chapters: [
+      { id: 'chapter-1', order: 1, title: 'Zigzag', activities: [at('alfama', 38.7139, -9.1334), at('belem', 38.6916, -9.216), at('graca', 38.7163, -9.1316), at('lxf', 38.7036, -9.1784)] },
+      { id: 'chapter-2', order: 2, title: 'Volver' },
+    ],
+  });
+  const published = [];
+  const res = response();
+  const tripDoc = trip({ accommodation: { type: 'hotel', name: 'Hotel', latitude: 38.7148, longitude: -9.1405 } });
+  await publishHandler({ tripDoc, published })({ method: 'POST', query: { tripId: String(tripId) }, body: { storyPackage: zigzag } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(published.length, 1);
+  assert.equal(res.body.routeWarnings.length, 1);
+  assert.equal(res.body.routeWarnings[0].chapterId, 'chapter-1');
+  assert.ok(res.body.routeWarnings[0].afterKm < res.body.routeWarnings[0].beforeKm);
+
+  const clean = response();
+  await publishHandler()({ method: 'POST', query: { tripId: String(tripId) }, body: { storyPackage: storyPackage() } }, clean);
+  assert.deepEqual(clean.body.routeWarnings, []);
+});
+
 test('publicar responde 422 con la lista de errores del validador', async () => {
   const published = [];
   const res = response();

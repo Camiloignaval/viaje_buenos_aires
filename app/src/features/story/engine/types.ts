@@ -33,9 +33,19 @@ export interface UnlockRule {
   localTime?: string;
 }
 
+/** Punto geográfico (WGS84, grados decimales). */
+export interface Coordinates {
+  lat: number;
+  lng: number;
+}
+
 export interface PlaceLocation {
   name?: string;
   googleMapsUrl?: string;
+  /** Coordenadas del lugar (opcional): permiten armar el recorrido del día. */
+  coordinates?: Coordinates;
+  /** Barrio del lugar (opcional), para agrupar el día por zonas. */
+  neighborhood?: string;
   uberDeepLink?: string;
   cabifyDeepLink?: string;
 }
@@ -113,6 +123,8 @@ export interface ActivityPractical {
   experienceTip?: string;
   /** Secuencia o ruta del recorrido. */
   route?: string[];
+  /** Cómo llegar desde la parada anterior (ej. "10 min a pie desde el anterior"). */
+  howToGetThere?: string;
   /** Nivel de precio editorial de la actividad, si no viene del Place. */
   priceLevel?: string;
   /** Costo aproximado de la actividad (entrada, transporte, comida sin place). */
@@ -139,6 +151,8 @@ export interface Activity {
   /** Detalle editorial que solo conoce alguien que ya estuvo ahí; voz de Alaia, nunca ficha técnica. */
   insight?: string;
   timeWindow?: string;
+  /** La hora no se mueve (reserva, entrada con horario): el recorrido la respeta. */
+  fixedTime?: boolean;
   category?: string;
   location?: PlaceLocation;
   websiteUrl?: string;
@@ -298,6 +312,12 @@ export interface StoryMetadata {
   destinationLanguage?: string;
   /** Zona IANA que gobierna el calendario narrativo de este package. */
   experienceTimezone?: string;
+  /** Alojamiento del viaje (opcional): origen del recorrido de cada día. */
+  accommodation?: {
+    name?: string;
+    neighborhood?: string;
+    coordinates?: Coordinates;
+  };
   /** Metadata curada opcional para Living Context; ausente en packages legacy. */
   livingContext?: {
     countryCode?: string;

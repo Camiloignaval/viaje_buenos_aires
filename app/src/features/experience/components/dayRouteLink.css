@@ -1,0 +1,24 @@
+/* "Ver el recorrido del día": una línea de pie de portadilla, en versalitas y
+   tinta tenue, como la vuelta al índice. No es un botón ni un mapa. */
+.day-masthead .day-route-link {
+  margin: calc(-1 * clamp(1.5rem, 5vw, 3.25rem)) auto clamp(2.5rem, 7vw, 4.75rem);
+  text-align: center;
+}
+
+.day-masthead .day-route-link a {
+  display: inline-block;
+  min-height: 44px;
+  padding: 0.7rem 0.35rem;
+  color: var(--ink-faint);
+  font: 400 0.78rem var(--plaque);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink-faint) 45%, transparent);
+  text-underline-offset: 0.32em;
+}
+
+.day-masthead .day-route-link a:hover,
+.day-masthead .day-route-link a:focus-visible {
+  color: var(--brass);
+}

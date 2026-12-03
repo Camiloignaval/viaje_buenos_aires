@@ -11,6 +11,7 @@ import {
 } from './studioApi.js';
 import { mountStudioAi } from './studioAi.js';
 import { mountStudioMedia } from './studioMedia.js';
+import { mountStudioRoutes } from './studioRoutes.js';
 
 const fileInput = document.getElementById('file-input');
 const jsonInput = document.getElementById('json-input');
@@ -194,4 +195,10 @@ mountStudioMedia({
   jsonInput,
   tripIdInput,
   getRequestOptions: requestOptions,
+});
+mountStudioRoutes({
+  root: document.getElementById('routes-panel'),
+  jsonInput,
+  getToken: () => tokenInput.value.trim(),
+  getTripId: currentTripId,
 });

@@ -1,0 +1,598 @@
+{
+  "storyId": "story-65a0000000000000000000aa",
+  "schemaVersion": "1.4",
+  "metadata": {
+    "destination": "Lisboa",
+    "destinationCountryCode": "PT",
+    "title": "Lisboa, cinco años",
+    "travelDates": { "start": "2027-03-12", "end": "2027-03-15" },
+    "language": "es",
+    "experienceTimezone": "Europe/Lisbon",
+    "travelerNames": ["Camilo", "Kari"],
+    "accommodation": {
+      "name": "Hotel do Chiado",
+      "neighborhood": "Chiado",
+      "coordinates": { "lat": 38.7148, "lng": -9.1405 }
+    }
+  },
+  "storyMood": { "primary": "romantic" },
+  "unlockRulesDefault": { "requiresDateReached": true, "requiresPreviousChapterCompleted": false, "localTime": "07:00" },
+  "chapters": [
+    {
+      "id": "chapter-1",
+      "order": 1,
+      "title": "La ciudad de las siete colinas",
+      "date": "2027-03-12",
+      "copy": {
+        "open": "Llegan a una ciudad que se recorre subiendo y bajando. Hoy no hace falta verla toda: basta con dejar las maletas y mirarla desde arriba.",
+        "close": "Lisboa ya sabe que llegaron. Mañana el río los espera."
+      },
+      "activities": [
+        {
+          "id": "act-1-1",
+          "title": "Dejar las maletas en el Chiado",
+          "moment": "Mediodía",
+          "description": "El primer gesto del viaje es pequeño: llegar al hotel, abrir la ventana y escuchar cómo suena la calle.",
+          "insight": "En el Chiado casi todo queda a pocos minutos a pie; desde aquí el resto del día se hace caminando.",
+          "timeWindow": "11:30–13:30",
+          "fixedTime": true,
+          "category": "llegada",
+          "location": {
+            "name": "Hotel do Chiado",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Hotel+do+Chiado+Lisboa",
+            "neighborhood": "Chiado",
+            "coordinates": { "lat": 38.7148, "lng": -9.1405 }
+          },
+          "practical": {
+            "estimatedDuration": "1 h",
+            "howToGetThere": "Desde el aeropuerto, unos 25 min en taxi o 40 min en metro",
+            "experienceTip": "Si la habitación aún no está lista, el hotel suele guardar las maletas mientras salen a almorzar."
+          }
+        },
+        {
+          "id": "act-1-2",
+          "title": "Almuerzo en la Rua das Flores",
+          "moment": "Primera tarde",
+          "description": "Una taberna pequeña, con pizarra del día y mesas cerca unas de otras. Un buen lugar para empezar a probar Lisboa sin prisa.",
+          "insight": "La carta cambia según el mercado; vale la pena preguntar qué salió hoy.",
+          "timeWindow": "14:00–15:30",
+          "category": "gastronomía",
+          "relatedPlaceId": "place-rua-das-flores",
+          "location": {
+            "name": "Taberna da Rua das Flores",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Taberna+da+Rua+das+Flores+Lisboa",
+            "neighborhood": "Chiado",
+            "coordinates": { "lat": 38.7101, "lng": -9.1437 }
+          },
+          "practical": {
+            "estimatedDuration": "1 h 30 min",
+            "howToGetThere": "8 min a pie desde el hotel",
+            "reservation": "No suele aceptar reservas: conviene llegar temprano",
+            "experienceTip": "Si hay espera, la calle tiene buenas vitrinas para mirar mientras tanto."
+          }
+        },
+        {
+          "id": "act-1-3",
+          "title": "Miradouro de São Pedro de Alcântara",
+          "moment": "Media tarde",
+          "description": "Un jardín en terraza con la Baixa a los pies y el castillo enfrente. Pueden quedarse en un banco y dejar que la ciudad se ordene sola.",
+          "insight": "El funicular da Glória sube hasta aquí desde la Avenida da Liberdade, por si otro día quieren llegar sin cuesta.",
+          "timeWindow": "16:00–17:00",
+          "category": "mirador",
+          "location": {
+            "name": "Miradouro de São Pedro de Alcântara",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Miradouro+de+S%C3%A3o+Pedro+de+Alc%C3%A2ntara",
+            "neighborhood": "Bairro Alto",
+            "coordinates": { "lat": 38.7154, "lng": -9.1446 }
+          },
+          "practical": {
+            "estimatedDuration": "45 min",
+            "howToGetThere": "12 min a pie, en subida, desde el anterior",
+            "weatherNote": "Con viento se siente fresco: un abrigo liviano ayuda."
+          }
+        },
+        {
+          "id": "act-1-4",
+          "title": "Atardecer en Santa Catarina",
+          "moment": "Al caer la tarde",
+          "description": "Un mirador más pequeño, mirando al Tajo y al puente 25 de Abril. Si quieren, aquí puede terminar el primer día: con el río cambiando de color.",
+          "insight": "En marzo el sol se pone cerca de las siete; llegar media hora antes deja tiempo para encontrar un buen sitio.",
+          "timeWindow": "18:00–19:00",
+          "category": "mirador",
+          "location": {
+            "name": "Miradouro de Santa Catarina",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Miradouro+de+Santa+Catarina+Lisboa",
+            "neighborhood": "Santa Catarina",
+            "coordinates": { "lat": 38.7092, "lng": -9.1475 }
+          },
+          "practical": {
+            "estimatedDuration": "1 h",
+            "howToGetThere": "15 min a pie, casi todo en bajada, desde el anterior",
+            "weatherNote": "Si llueve, el atardecer también se ve desde el café del mirador."
+          }
+        }
+      ],
+      "microDiscoveries": [
+        "Los adoquines blancos y negros de las aceras se llaman calçada portuguesa y se colocan a mano, uno por uno."
+      ],
+      "nightNote": "Primera noche en Lisboa. No hace falta planear nada más: la ciudad sigue ahí mañana.",
+      "planB": "Si llegan cansados del vuelo, el almuerzo y Santa Catarina bastan. Los miradores no se van a ninguna parte.",
+      "suggestedMemories": [
+        { "id": "mem-1-1", "relatedActivityId": "act-1-4", "type": "photo", "prompt": "El río desde Santa Catarina, como lo vean hoy." },
+        { "id": "mem-1-2", "type": "note", "prompt": "Una palabra para la primera impresión de la ciudad." }
+      ]
+    },
+    {
+      "id": "chapter-2",
+      "order": 2,
+      "title": "Río abajo, hacia Belém",
+      "date": "2027-03-13",
+      "copy": {
+        "open": "Hoy el día sigue al río. Belém queda al oeste, donde el Tajo se ensancha y la ciudad se vuelve más lenta.",
+        "close": "Volvieron al Chiado con el río todavía en los ojos."
+      },
+      "activities": [
+        {
+          "id": "act-2-1",
+          "title": "Torre de Belém",
+          "moment": "Mañana",
+          "description": "Una torre de piedra que parece flotar sobre el agua. Antes de que llegue la gente, la orilla es casi de ustedes.",
+          "insight": "Desde el jardín de enfrente se ve entera; no hace falta entrar para entenderla.",
+          "timeWindow": "10:00–10:45",
+          "category": "cultura",
+          "location": {
+            "name": "Torre de Belém",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Torre+de+Bel%C3%A9m",
+            "neighborhood": "Belém",
+            "coordinates": { "lat": 38.6916, "lng": -9.2159 }
+          },
+          "practical": {
+            "estimatedDuration": "45 min",
+            "howToGetThere": "Tranvía 15E desde Cais do Sodré, unos 30 min",
+            "weatherNote": "Junto al río el viento se nota más."
+          }
+        },
+        {
+          "id": "act-2-2",
+          "title": "Mosteiro dos Jerónimos",
+          "moment": "Media mañana",
+          "description": "El claustro es de los lugares más serenos de Lisboa: arcos labrados como encaje y una luz que entra despacio.",
+          "insight": "La iglesia es de entrada libre; el claustro requiere entrada, y con ella la visita se vuelve silenciosa.",
+          "timeWindow": "11:00–12:15",
+          "category": "cultura",
+          "location": {
+            "name": "Mosteiro dos Jerónimos",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Mosteiro+dos+Jer%C3%B3nimos",
+            "neighborhood": "Belém",
+            "coordinates": { "lat": 38.6979, "lng": -9.2065 }
+          },
+          "practical": {
+            "estimatedDuration": "1 h 15 min",
+            "howToGetThere": "12 min a pie desde la torre, por los jardines",
+            "reservation": "Recomendada: comprar la entrada en línea evita la fila"
+          }
+        },
+        {
+          "id": "act-2-3",
+          "title": "Pastéis de Belém",
+          "moment": "Antes del almuerzo",
+          "description": "Un pastel de nata tibio, con canela y azúcar si les gusta. Es un gesto pequeño y muy de aquí.",
+          "insight": "La fila de afuera es para llevar; adentro hay salas grandes donde casi siempre hay mesa.",
+          "timeWindow": "12:30–13:00",
+          "category": "gastronomía",
+          "relatedPlaceId": "place-pasteis-belem",
+          "location": {
+            "name": "Pastéis de Belém",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Past%C3%A9is+de+Bel%C3%A9m",
+            "neighborhood": "Belém",
+            "coordinates": { "lat": 38.6975, "lng": -9.2033 }
+          },
+          "practical": {
+            "estimatedDuration": "30 min",
+            "howToGetThere": "4 min a pie desde el anterior"
+          }
+        },
+        {
+          "id": "act-2-4",
+          "title": "LX Factory",
+          "moment": "Tarde",
+          "description": "Una antigua fábrica convertida en calle de librerías, talleres y mesas al sol. Buen lugar para almorzar tarde y perderse un rato.",
+          "insight": "Ler Devagar, la librería dentro de una vieja imprenta, tiene una bicicleta suspendida en el techo.",
+          "timeWindow": "14:00–16:30",
+          "category": "cultura",
+          "location": {
+            "name": "LX Factory",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=LX+Factory+Lisboa",
+            "neighborhood": "Alcântara",
+            "coordinates": { "lat": 38.7034, "lng": -9.1783 }
+          },
+          "practical": {
+            "estimatedDuration": "2 h 30 min",
+            "howToGetThere": "Tranvía 15E hasta Calvário, unos 10 min"
+          }
+        },
+        {
+          "id": "act-2-5",
+          "title": "Cena en el Bairro do Avillez",
+          "moment": "Noche",
+          "description": "De vuelta cerca del hotel, una casa con varios ambientes y cocina portuguesa reinterpretada. Una cena para conversar largo.",
+          "insight": "La Taberna, en la entrada, es más informal; el Páteo, al fondo, guarda los pescados y mariscos.",
+          "timeWindow": "20:00",
+          "fixedTime": true,
+          "category": "gastronomía",
+          "relatedPlaceId": "place-avillez",
+          "location": {
+            "name": "Bairro do Avillez",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Bairro+do+Avillez+Lisboa",
+            "neighborhood": "Chiado",
+            "coordinates": { "lat": 38.7124, "lng": -9.142 }
+          },
+          "practical": {
+            "estimatedDuration": "2 h",
+            "howToGetThere": "5 min a pie desde el hotel",
+            "reservation": "Necesaria, con hora"
+          }
+        }
+      ],
+      "microDiscoveries": [
+        "El tranvía 15E es el moderno; el 28, el amarillo de las postales, recorre otra parte de la ciudad."
+      ],
+      "nightNote": "Un día largo junto al agua. Esta noche, la ciudad se escucha desde la ventana.",
+      "planB": "Si llueve, el claustro de los Jerónimos y LX Factory están bajo techo; la torre puede verse desde el tranvía.",
+      "suggestedMemories": [
+        { "id": "mem-2-1", "relatedActivityId": "act-2-2", "type": "photo", "prompt": "La luz del claustro, sin nadie en el centro del cuadro." },
+        { "id": "mem-2-2", "relatedActivityId": "act-2-3", "type": "note", "prompt": "¿A qué les supo el primer pastel de nata?" }
+      ]
+    },
+    {
+      "id": "chapter-3",
+      "order": 3,
+      "title": "Cinco años",
+      "date": "2027-03-14",
+      "copy": {
+        "open": "Hoy se cumplen cinco años. El día sube por la Alfama, entre escaleras y ropa tendida, sin otra prisa que la de ustedes.",
+        "close": "Cinco años, y una ciudad que hoy fue un poco suya."
+      },
+      "activities": [
+        {
+          "id": "act-3-1",
+          "title": "La Sé de Lisboa",
+          "moment": "Mañana",
+          "description": "La catedral más antigua de la ciudad, sobria y de piedra. Un buen umbral para empezar un día que importa.",
+          "insight": "El tranvía 28 pasa justo frente a la puerta: si suena la campana, es él.",
+          "timeWindow": "10:00–10:45",
+          "category": "cultura",
+          "location": {
+            "name": "Sé de Lisboa",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=S%C3%A9+de+Lisboa",
+            "neighborhood": "Alfama",
+            "coordinates": { "lat": 38.7099, "lng": -9.1334 }
+          },
+          "practical": {
+            "estimatedDuration": "45 min",
+            "howToGetThere": "15 min a pie desde el hotel, cruzando la Baixa"
+          }
+        },
+        {
+          "id": "act-3-2",
+          "title": "Miradouro de Santa Luzia",
+          "moment": "Media mañana",
+          "description": "Azulejos, buganvillas y los techos de la Alfama bajando hasta el río. Un lugar para detenerse, no para pasar.",
+          "insight": "A pocos pasos, el Largo das Portas do Sol abre la misma vista hacia el otro lado.",
+          "timeWindow": "11:00–11:45",
+          "category": "mirador",
+          "location": {
+            "name": "Miradouro de Santa Luzia",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Miradouro+de+Santa+Luzia",
+            "neighborhood": "Alfama",
+            "coordinates": { "lat": 38.7117, "lng": -9.1303 }
+          },
+          "practical": {
+            "estimatedDuration": "45 min",
+            "howToGetThere": "8 min a pie, en subida, desde la Sé"
+          }
+        },
+        {
+          "id": "act-3-3",
+          "title": "Almuerzo en O Velho Eurico",
+          "moment": "Mediodía",
+          "description": "Una tasca de barrio con cocina de siempre y mesas compartidas. Aquí Lisboa se come como en casa.",
+          "insight": "Las porciones son generosas: compartir un plato y una entrada suele alcanzar para dos.",
+          "timeWindow": "13:00–14:30",
+          "category": "gastronomía",
+          "relatedPlaceId": "place-velho-eurico",
+          "location": {
+            "name": "O Velho Eurico",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=O+Velho+Eurico+Lisboa",
+            "neighborhood": "Mouraria",
+            "coordinates": { "lat": 38.713, "lng": -9.1348 }
+          },
+          "practical": {
+            "estimatedDuration": "1 h 30 min",
+            "howToGetThere": "10 min a pie, bajando por la Mouraria",
+            "experienceTip": "Llegar al abrir evita la espera más larga."
+          }
+        },
+        {
+          "id": "act-3-4",
+          "title": "Atardecer en la Senhora do Monte",
+          "moment": "Al caer la tarde",
+          "description": "El mirador más alto de esta parte de la ciudad, con Lisboa entera enfrente. Si quieren, este puede ser su momento del día.",
+          "insight": "Hay un banco bajo los pinos, a la izquierda de la capilla, que suele quedar libre.",
+          "timeWindow": "17:30–18:45",
+          "category": "mirador",
+          "location": {
+            "name": "Miradouro da Senhora do Monte",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Miradouro+da+Senhora+do+Monte",
+            "neighborhood": "Graça",
+            "coordinates": { "lat": 38.7191, "lng": -9.1327 }
+          },
+          "practical": {
+            "estimatedDuration": "1 h 15 min",
+            "howToGetThere": "20 min a pie en subida, o tranvía 28 hasta Graça",
+            "weatherNote": "Arriba hace más frío al bajar el sol."
+          }
+        },
+        {
+          "id": "act-3-5",
+          "title": "Una noche de fado",
+          "moment": "Noche",
+          "description": "Cena con fado en vivo, en una sala pequeña de la Alfama. Cuando alguien canta, todo se queda en silencio.",
+          "insight": "Entre canción y canción se vuelve a hablar; durante el fado, la costumbre es escuchar.",
+          "timeWindow": "20:30",
+          "fixedTime": true,
+          "category": "noche",
+          "location": {
+            "name": "Clube de Fado",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Clube+de+Fado+Lisboa",
+            "neighborhood": "Alfama",
+            "coordinates": { "lat": 38.7096, "lng": -9.1322 }
+          },
+          "practical": {
+            "estimatedDuration": "2 h 30 min",
+            "howToGetThere": "15 min a pie, todo en bajada, desde el mirador",
+            "reservation": "Necesaria, con hora"
+          }
+        }
+      ],
+      "microDiscoveries": [
+        "Fado viene del latín fatum, destino: una palabra justa para un aniversario."
+      ],
+      "ourMoment": "En lo alto de la Senhora do Monte, antes de bajar a cenar, hay un minuto que es solo de ustedes dos.",
+      "nightNote": "Hoy fue un día para ustedes. Lo demás puede esperar.",
+      "planB": "Si llueve, la Sé y la tasca siguen siendo un buen día; el mirador puede cambiarse por una sobremesa larga.",
+      "suggestedMemories": [
+        { "id": "mem-3-1", "relatedActivityId": "act-3-4", "type": "photo", "prompt": "Ustedes dos, con la ciudad detrás." },
+        { "id": "mem-3-2", "relatedActivityId": "act-3-5", "type": "note", "prompt": "Una línea del fado que quieran llevarse." },
+        { "id": "mem-3-3", "type": "photo", "prompt": "Una imagen de este día, como venga." }
+      ]
+    },
+    {
+      "id": "chapter-4",
+      "order": 4,
+      "title": "Lo que se lleva",
+      "date": "2027-03-15",
+      "copy": {
+        "open": "El último día es corto y está bien así. Una mañana junto al río, un libro, un almuerzo, y después el camino de vuelta.",
+        "close": "Lisboa se queda. Ustedes se llevan lo que quieran de ella."
+      },
+      "activities": [
+        {
+          "id": "act-4-1",
+          "title": "Librería Bertrand",
+          "moment": "Mañana",
+          "description": "Una de las librerías más antiguas del mundo, en plena Rua Garrett. Buen lugar para elegir algo que lean de vuelta.",
+          "insight": "Si lo piden, sellan el libro con la marca de la librería.",
+          "timeWindow": "10:00–10:45",
+          "category": "compras",
+          "location": {
+            "name": "Livraria Bertrand",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Livraria+Bertrand+Chiado",
+            "neighborhood": "Chiado",
+            "coordinates": { "lat": 38.7107, "lng": -9.1417 }
+          },
+          "practical": {
+            "estimatedDuration": "45 min",
+            "howToGetThere": "5 min a pie desde el hotel"
+          }
+        },
+        {
+          "id": "act-4-2",
+          "title": "Praça do Comércio",
+          "moment": "Media mañana",
+          "description": "La gran plaza abierta al Tajo, con escalones que bajan hasta el agua. Un último paseo junto al río.",
+          "insight": "El Cais das Colunas, las dos columnas en la orilla, era la puerta de entrada a la ciudad desde el agua.",
+          "timeWindow": "11:00–12:00",
+          "category": "caminata",
+          "location": {
+            "name": "Praça do Comércio",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a+do+Com%C3%A9rcio",
+            "neighborhood": "Baixa",
+            "coordinates": { "lat": 38.7075, "lng": -9.1364 }
+          },
+          "practical": {
+            "estimatedDuration": "1 h",
+            "howToGetThere": "10 min a pie, bajando por la Rua Augusta"
+          }
+        },
+        {
+          "id": "act-4-3",
+          "title": "Almuerzo en el Mercado da Ribeira",
+          "moment": "Mediodía",
+          "description": "El mercado de siempre, con su nave de comida donde cada uno puede elegir lo suyo y compartir la mesa.",
+          "insight": "La parte tradicional del mercado, con frutas y flores, sigue abierta por las mañanas a un costado.",
+          "timeWindow": "12:30–14:00",
+          "category": "gastronomía",
+          "location": {
+            "name": "Time Out Market Lisboa",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Time+Out+Market+Lisboa",
+            "neighborhood": "Cais do Sodré",
+            "coordinates": { "lat": 38.707, "lng": -9.1458 }
+          },
+          "practical": {
+            "estimatedDuration": "1 h 30 min",
+            "howToGetThere": "12 min a pie por la Ribeira das Naus, junto al río"
+          }
+        },
+        {
+          "id": "act-4-4",
+          "title": "Camino al aeropuerto",
+          "moment": "Media tarde",
+          "description": "Recoger las maletas y salir con tiempo. El viaje termina sin apuro.",
+          "timeWindow": "16:00",
+          "fixedTime": true,
+          "category": "traslado",
+          "location": {
+            "name": "Aeropuerto Humberto Delgado",
+            "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Aeroporto+Humberto+Delgado+Lisboa",
+            "coordinates": { "lat": 38.7742, "lng": -9.1342 }
+          },
+          "practical": {
+            "estimatedDuration": "30 min",
+            "howToGetThere": "Taxi de unos 25 min desde el hotel; con maletas, más cómodo que el metro"
+          }
+        }
+      ],
+      "microDiscoveries": [
+        "Los tranvías amarillos llevan más de cien años subiendo las mismas colinas."
+      ],
+      "nightNote": "El viaje terminó como empezó: juntos, y con tiempo.",
+      "planB": "Si llueve, el mercado y la librería alcanzan para una mañana tranquila bajo techo.",
+      "suggestedMemories": [
+        { "id": "mem-4-1", "relatedActivityId": "act-4-1", "type": "photo", "prompt": "El libro que eligieron, antes de abrirlo." },
+        { "id": "mem-4-2", "type": "note", "prompt": "Lo que les gustaría contarse de Lisboa dentro de un año." }
+      ]
+    }
+  ],
+  "specialChapter": {
+    "id": "chapter-special",
+    "order": 5,
+    "title": "Cinco años y cuatro días",
+    "kind": "epilogue",
+    "date": "2027-03-16",
+    "unlockRule": { "requiresDateReached": true, "requiresPreviousChapterCompleted": false },
+    "breaksNarrativeRules": { "hasSchedule": false, "hasMap": false, "hasItinerary": false },
+    "copy": {
+      "open": "Ya no hay itinerario. Solo unas preguntas para mirar el viaje desde aquí, sin apuro y sin respuestas correctas.",
+      "close": "Lo que guarden aquí será lo que Lisboa signifique para ustedes."
+    },
+    "prompts": [
+      {
+        "id": "prompt-1",
+        "label": "La fotografía del viaje",
+        "type": "retrospective",
+        "retrospectiveSource": "memory",
+        "sourceCategory": "photo",
+        "selectionPrompt": "Si tuvieran que quedarse con una sola foto, ¿cuál sería?"
+      },
+      {
+        "id": "prompt-2",
+        "label": "La mesa favorita",
+        "type": "retrospective",
+        "retrospectiveSource": "place",
+        "sourceCategory": "restaurants",
+        "selectionPrompt": "¿En qué mesa les gustaría volver a sentarse?"
+      },
+      {
+        "id": "prompt-3",
+        "label": "El café favorito",
+        "type": "retrospective",
+        "retrospectiveSource": "place",
+        "sourceCategory": "cafes",
+        "selectionPrompt": "¿Y el café al que volverían primero?"
+      },
+      {
+        "id": "prompt-4",
+        "label": "Una carta para el sexto año",
+        "type": "creation",
+        "memoryType": "note",
+        "creationPrompt": "Unas líneas para leer juntos en el próximo aniversario."
+      }
+    ]
+  },
+  "placesCatalog": {
+    "restaurants": [
+      {
+        "id": "place-rua-das-flores",
+        "name": "Taberna da Rua das Flores",
+        "priceLevel": "$$",
+        "relatedChapterId": "chapter-1",
+        "location": {
+          "name": "Rua das Flores 103, Lisboa",
+          "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Taberna+da+Rua+das+Flores+Lisboa",
+          "neighborhood": "Chiado",
+          "coordinates": { "lat": 38.7101, "lng": -9.1437 }
+        },
+        "recommendation": "Cocina portuguesa de mercado, en porciones para compartir."
+      },
+      {
+        "id": "place-avillez",
+        "name": "Bairro do Avillez",
+        "priceLevel": "$$$",
+        "relatedChapterId": "chapter-2",
+        "location": {
+          "name": "Rua Nova da Trindade 18, Lisboa",
+          "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Bairro+do+Avillez+Lisboa",
+          "neighborhood": "Chiado",
+          "coordinates": { "lat": 38.7124, "lng": -9.142 }
+        },
+        "recommendation": "Varios ambientes bajo un mismo techo, de la taberna al patio de mariscos."
+      },
+      {
+        "id": "place-velho-eurico",
+        "name": "O Velho Eurico",
+        "priceLevel": "$",
+        "relatedChapterId": "chapter-3",
+        "location": {
+          "name": "Largo de São Cristóvão 3, Lisboa",
+          "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=O+Velho+Eurico+Lisboa",
+          "neighborhood": "Mouraria",
+          "coordinates": { "lat": 38.713, "lng": -9.1348 }
+        },
+        "recommendation": "Tasca de barrio, cocina de siempre y mesas compartidas."
+      }
+    ],
+    "cafes": [
+      {
+        "id": "place-pasteis-belem",
+        "name": "Pastéis de Belém",
+        "priceLevel": "$",
+        "relatedChapterId": "chapter-2",
+        "location": {
+          "name": "Rua de Belém 84-92, Lisboa",
+          "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Past%C3%A9is+de+Bel%C3%A9m",
+          "neighborhood": "Belém",
+          "coordinates": { "lat": 38.6975, "lng": -9.2033 }
+        },
+        "recommendation": "El pastel de nata original, tibio y con canela."
+      },
+      {
+        "id": "place-a-brasileira",
+        "name": "A Brasileira",
+        "priceLevel": "$",
+        "relatedChapterId": "chapter-4",
+        "location": {
+          "name": "Rua Garrett 120, Lisboa",
+          "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=A+Brasileira+Chiado",
+          "neighborhood": "Chiado",
+          "coordinates": { "lat": 38.7108, "lng": -9.1424 }
+        },
+        "recommendation": "Un café de 1905 en la Rua Garrett, para una bica de pie en la barra."
+      }
+    ]
+  },
+  "budget": { "currency": "EUR" },
+  "checklist": [
+    { "id": "check-1", "category": "Documentos", "label": "Documento de identidad o pasaporte vigente" },
+    { "id": "check-2", "category": "Equipaje", "label": "Zapatos cómodos para cuestas y adoquines" },
+    { "id": "check-3", "category": "Equipaje", "label": "Un abrigo liviano: en marzo puede haber viento y lluvia" },
+    { "id": "check-4", "category": "Apps instaladas", "label": "Un mapa de Lisboa descargado para usar sin conexión" },
+    { "id": "check-5", "category": "Dinero", "label": "Una tarjeta que funcione en euros y algo de efectivo para las tascas" }
+  ],
+  "baseCopy": {
+    "welcomeMessage": "Cinco años juntos, y una ciudad nueva para celebrarlos. Esta historia se irá abriendo día a día, a su ritmo.",
+    "dailyOpenTemplate": "Buenos días. Hoy se abre un nuevo capítulo en Lisboa.",
+    "dailyCloseTemplate": "Descansen. Mañana la historia sigue.",
+    "finalLetter": "Camilo, Kari: el viaje terminó, pero lo que hayan guardado sigue aquí. Quizá no recuerden cada calle ni cada mirador; está bien. Cuando vuelvan a abrir este libro, que sea para encontrarse otra vez en lo que eligieron llevarse. Feliz quinto año."
+  }
+}
