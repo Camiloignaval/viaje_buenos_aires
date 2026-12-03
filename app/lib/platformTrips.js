@@ -51,10 +51,13 @@ export const TRAVEL_REASONS = Object.freeze({
 });
 
 // Estado editorial de la historia del viaje. `requested`: el viaje existe y el
-// equipo prepara su historia; `ready`: tiene un baseStoryId publicado.
+// equipo prepara su historia; `ready`: tiene un baseStoryId publicado;
+// `needs-update`: la historia publicada sigue legible, pero las fechas del viaje
+// cambiaron después y el equipo tiene que ajustarla.
 export const STORY_STATUSES = Object.freeze({
   requested: 'requested',
   ready: 'ready',
+  needsUpdate: 'needs-update',
 });
 export const SPECIAL_OCCASION_KINDS = Object.freeze({
   birthday: 'birthday',
@@ -295,7 +298,7 @@ function normalizeTravelPace(value) {
 
 /** Estado de la historia; los viajes legacy sin el campo se derivan de baseStoryId. */
 export function storyStatusFor(trip) {
-  if (trip?.storyStatus === STORY_STATUSES.ready || trip?.storyStatus === STORY_STATUSES.requested) {
+  if (Object.values(STORY_STATUSES).includes(trip?.storyStatus)) {
     return trip.storyStatus;
   }
   return trip?.baseStoryId ? STORY_STATUSES.ready : STORY_STATUSES.requested;
@@ -379,7 +382,33 @@ export function createTripDocument(input, userId, { now = new Date().toISOString
   };
 }
 
-export function normalizeTripPatch(input = {}) {
+// Campos opcionales que la edición puede quitar: `null`/vacío ⇒ `$unset`.
+const CLEARABLE_PATCH_FIELDS = Object.freeze([
+  'travelerNames',
+  'specialOccasion',
+  'travelPace',
+  'travelContext',
+  'accommodation',
+]);
+
+function sameDestination(a, b) {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  return String(a.cityId ?? '') === String(b.cityId ?? '') && String(a.countryCode ?? '').toUpperCase() === String(b.countryCode ?? '').toUpperCase();
+}
+
+/**
+ * Edición de un viaje por su owner. Editables: título, fechas, cantidad de
+ * personas (nunca menos que los miembros actuales), nombres, ocasión especial,
+ * ritmo, contexto y alojamiento. El destino NO se edita (otro destino es otro
+ * viaje) y `baseStoryId`/`storyStatus` jamás vienen del viajero.
+ *
+ * Si cambian las fechas de un viaje con historia publicada, la historia queda
+ * `needs-update`: sigue legible y el equipo editorial la ajusta.
+ *
+ * Los campos opcionales enviados como `null` (o vacíos) se devuelven como `null`
+ * para que `tripPatchUpdate` los convierta en `$unset`.
+ */
+export function normalizeTripPatch(input = {}, { currentTrip = {}, now = new Date().toISOString() } = {}) {
   const patch = {};
 
   if ('title' in input) {
@@ -392,11 +421,61 @@ export function normalizeTripPatch(input = {}) {
 
   // `baseStoryId` NO es editable por viajeros: solo el server (bootstrap) y el
   // endpoint de admin lo asignan. Si llega en el body se ignora en silencio.
-  if ('destination' in input) {
-    patch.destination = normalizeDestination(input.destination);
-    // Una historia a medida deja de ser compatible al cambiar el destino.
-    patch.baseStoryId = null;
-    patch.storyStatus = STORY_STATUSES.requested;
+  // El destino tampoco: un destino nuevo es un viaje nuevo. Reenviar el mismo
+  // destino (formularios que mandan todo) se tolera y se ignora.
+  if ('destination' in input && !sameDestination(input.destination, currentTrip.destination)) {
+    throw new Error('El destino no se puede cambiar. Si el viaje es a otro lugar, creen un viaje nuevo.');
+  }
+
+  const datesTouched = 'startDateTime' in input || 'endDateTime' in input;
+  const startDateTime = 'startDateTime' in input ? normalizeDateTime(input.startDateTime, 'llegada') : currentTrip.startDateTime;
+  const endDateTime = 'endDateTime' in input ? normalizeDateTime(input.endDateTime, 'regreso') : currentTrip.endDateTime;
+  if (datesTouched) {
+    if (!startDateTime || !endDateTime) throw new Error('El viaje necesita fecha de llegada y de regreso.');
+    if (endDateTime <= startDateTime) throw new Error('La vuelta debe ser después de la llegada.');
+    if (startDateTime !== currentTrip.startDateTime) patch.startDateTime = startDateTime;
+    if (endDateTime !== currentTrip.endDateTime) patch.endDateTime = endDateTime;
+  }
+  const datesChanged = 'startDateTime' in patch || 'endDateTime' in patch;
+
+  if ('expectedTravelers' in input) {
+    const expectedTravelers = normalizeExpectedTravelers(input.expectedTravelers);
+    const membersCount = currentTrip.members?.length ?? 1;
+    if (expectedTravelers < membersCount) {
+      throw new Error(`Ya son ${membersCount} en este viaje: la cantidad de personas no puede ser menor.`);
+    }
+    patch.expectedTravelers = expectedTravelers;
+  }
+
+  if ('travelerNames' in input) {
+    patch.travelerNames = normalizeTravelerNames(input.travelerNames) ?? null;
+  }
+
+  if ('specialOccasion' in input) {
+    patch.specialOccasion = normalizeSpecialOccasion(input.specialOccasion, { startDateTime: startDateTime ?? '', endDateTime: endDateTime ?? '' }) ?? null;
+  } else if (datesChanged && currentTrip.specialOccasion?.date) {
+    const date = currentTrip.specialOccasion.date;
+    if (date < startDateTime.slice(0, 10) || date > endDateTime.slice(0, 10)) {
+      throw new Error('La fecha especial quedó fuera de las nuevas fechas. Ajústenla o quítenla antes de guardar.');
+    }
+  }
+
+  if ('travelPace' in input) {
+    patch.travelPace = normalizeTravelPace(input.travelPace) ?? null;
+  }
+
+  if ('travelContext' in input) {
+    patch.travelContext = normalizeTravelContext(input.travelContext) ?? null;
+  }
+
+  if ('accommodation' in input) {
+    patch.accommodation = normalizeAccommodation(input.accommodation) ?? null;
+  }
+
+  // La historia publicada sigue legible; solo se marca para que el equipo la ajuste.
+  if (datesChanged && storyStatusFor(currentTrip) === STORY_STATUSES.ready) {
+    patch.storyStatus = STORY_STATUSES.needsUpdate;
+    patch.storyNeedsUpdateAt = now;
   }
 
   if ('status' in input) {
@@ -407,6 +486,17 @@ export function normalizeTripPatch(input = {}) {
   }
 
   return patch;
+}
+
+/** Traduce el patch normalizado a la actualización de Mongo (`null` ⇒ `$unset`). */
+export function tripPatchUpdate(patch, { now = new Date().toISOString() } = {}) {
+  const $set = { updatedAt: now };
+  const $unset = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null && CLEARABLE_PATCH_FIELDS.includes(key)) $unset[key] = '';
+    else $set[key] = value;
+  }
+  return Object.keys($unset).length ? { $set, $unset } : { $set };
 }
 
 export function roleForUser(trip, userId) {
