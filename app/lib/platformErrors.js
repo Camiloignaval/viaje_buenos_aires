@@ -207,9 +207,31 @@ export function isPlatformConfigurationError(error) {
   );
 }
 
+export const GENERIC_ERROR_MESSAGE = 'Ocurrió un error inesperado. Intenta de nuevo en unos minutos.';
+export const INVALID_REQUEST_MESSAGE = 'Revisá los datos enviados.';
+
+const PROGRAMMING_ERROR_TYPES = [TypeError, ReferenceError, RangeError, URIError, EvalError];
+
+// Errores de infraestructura o de programación: su mensaje NUNCA debe llegar
+// al cliente (puede traer detalles de Mongo, nombres de colecciones, stack…).
+// Los `Error` planos con mensaje en español que lanzan las validaciones de
+// lib/platformTrips.js, platformUsers.js, etc. siguen siendo 400 con su texto
+// (son mensajes pensados para el usuario) hasta que migren a ValidationError.
+export function isInternalError(error) {
+  if (!error || typeof error !== 'object') return true;
+  if (error instanceof PlatformError) return false;
+  if (String(error.name ?? '').startsWith('Mongo')) return true;
+  if (typeof error.code === 'number' || error.errorResponse) return true;
+  if (typeof error.code === 'string' && /^E[A-Z_]+$/.test(error.code)) return true; // ECONNREFUSED, ETIMEDOUT…
+  return PROGRAMMING_ERROR_TYPES.some((Type) => error instanceof Type);
+}
+
 export function platformErrorStatus(error, fallbackStatus = 400) {
   if (error instanceof PlatformError) return error.statusCode;
-  return isPlatformConfigurationError(error) ? 503 : fallbackStatus;
+  if (isPlatformConfigurationError(error)) return 503;
+  if (error instanceof SyntaxError) return 400; // JSON del body mal formado
+  if (isInternalError(error)) return 500;
+  return fallbackStatus;
 }
 
 export function platformErrorBody(error, fallbackMessage) {
@@ -219,10 +241,47 @@ export function platformErrorBody(error, fallbackMessage) {
       code: error.code,
     };
   }
+  if (isPlatformConfigurationError(error)) {
+    return { error: fallbackMessage ?? 'La plataforma necesita completar su configuración.', code: ERROR_CODES.CONFIGURATION_ERROR };
+  }
+  if (error instanceof SyntaxError) {
+    return { error: INVALID_REQUEST_MESSAGE, code: ERROR_CODES.VALIDATION_ERROR };
+  }
+  if (isInternalError(error)) {
+    return { error: GENERIC_ERROR_MESSAGE, code: ERROR_CODES.UNEXPECTED_ERROR };
+  }
   return { error: fallbackMessage ?? error.message };
 }
 
-export function sendPlatformError(res, error, { fallbackStatus = 400, fallbackMessage } = {}) {
+// Registro de 500 inesperados en `clientErrors` (+ alerta a operaciones).
+// Import dinámico: lib/clientErrors.js depende de platformMongo, que a su vez
+// importa este archivo. Best-effort y sin await: nunca demora ni rompe la
+// respuesta (en serverless puede perderse si la función se congela antes).
+function defaultReportServerError(error) {
+  import('./clientErrors.js')
+    .then(({ recordServerError }) => recordServerError(error))
+    .catch(() => {});
+}
+
+export function sendPlatformError(
+  res,
+  error,
+  { fallbackStatus = 400, fallbackMessage, logger = console, reportServerError = defaultReportServerError } = {},
+) {
   const status = platformErrorStatus(error, fallbackStatus);
+  if (status >= 500) {
+    // El detalle real queda en los logs del servidor, nunca en la respuesta.
+    logger.error('[platform] Error no controlado:', error);
+  }
+  // Solo el camino genérico (error interno/de programación → 500): los
+  // PlatformError con status propio y la falta de configuración (503) son
+  // estados esperados, no bugs.
+  if (status === 500 && !(error instanceof PlatformError) && isInternalError(error)) {
+    try {
+      reportServerError(error);
+    } catch {
+      // nunca debe afectar la respuesta
+    }
+  }
   return res.status(status).json(platformErrorBody(error, fallbackMessage));
 }

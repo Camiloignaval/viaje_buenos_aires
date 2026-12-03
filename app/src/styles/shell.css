@@ -20,14 +20,14 @@
   --ivory: #ece9e0;
   --ivory-rgb: 236, 233, 224;
   --secondary-rgb: 176, 181, 194;
-  --taupe: #6c7280;
-  --taupe-rgb: 108, 114, 128;
+  --taupe: #8a91a0;
+  --taupe-rgb: 138, 145, 160;
   --gold: #c6a25a;
   --gold-rgb: 198, 162, 90;
   --gold-soft: #a8874a;
   --error: #e2a293;
   --focus-ring: rgba(198, 162, 90, 0.52);
-  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  --font-display: "Iowan Old Style", "Source Serif 4 Variable", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
   --font-body: -apple-system, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 

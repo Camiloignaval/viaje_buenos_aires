@@ -69,7 +69,10 @@ export function useRevealOnScroll(
           // categorías espera esa coreografía (4600ms); los posteriores, ya por
           // scroll, entran casi inmediato pero escalonados.
           const baseDelay = isPreparationsReveal && firstRevealBatch ? 4600 : 80;
-          const delay = baseDelay + index * 150;
+          // El escalonado se tope en 3 pasos: tras un scroll rápido entran muchos
+          // grupos a la vez y, sin tope, los últimos tardaban >1s en aparecer
+          // (pantalla vacía). Con tope, la cascada se percibe igual.
+          const delay = baseDelay + Math.min(index, 3) * 150;
           group.style.setProperty("--preparation-reveal-delay", `${delay}ms`);
           group.style.setProperty("--scroll-reveal-delay", `${delay}ms`);
           if (group.dataset.revealKey) {

@@ -8,6 +8,25 @@ function lazyHandler(load) {
 }
 
 export const apiRoutes = Object.freeze([
+  { path: '/api/admin/media-upload', handler: lazyHandler(() => import('../routes/admin/media-upload.js')) },
+  { path: '/api/admin/geocode', handler: lazyHandler(() => import('../routes/admin/geocode.js')) },
+  { path: '/api/admin/trips', handler: lazyHandler(() => import('../routes/admin/trips.js')) },
+  {
+    path: '/api/admin/trips/:tripId/brief',
+    handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/brief.js')),
+  },
+  {
+    path: '/api/admin/trips/:tripId/draft',
+    handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/draft.js')),
+  },
+  {
+    path: '/api/admin/trips/:tripId/generate',
+    handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/generate.js')),
+  },
+  {
+    path: '/api/admin/trips/:tripId/story',
+    handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/story.js')),
+  },
   {
     path: '/api/alaia/photo-upload',
     handler: lazyHandler(() => import('../routes/alaia/photo-upload.js')),
@@ -24,6 +43,8 @@ export const apiRoutes = Object.freeze([
     path: '/api/auth/verify-code',
     handler: lazyHandler(() => import('../routes/auth/verify-code.js')),
   },
+  { path: '/api/cron/companion', handler: lazyHandler(() => import('../routes/cron/companion.js')) },
+  { path: '/api/client-errors', handler: lazyHandler(() => import('../routes/client-errors.js')) },
   {
     path: '/api/context/exchange-rates',
     handler: lazyHandler(() => import('../routes/context/exchange-rates.js')),
@@ -32,7 +53,6 @@ export const apiRoutes = Object.freeze([
     path: '/api/context/weather',
     handler: lazyHandler(() => import('../routes/context/weather.js')),
   },
-  { path: '/api/diagnose-env', handler: lazyHandler(() => import('../routes/diagnose-env.js')) },
   { path: '/api/feedback', handler: lazyHandler(() => import('../routes/feedback.js')) },
   { path: '/api/health', handler: lazyHandler(() => import('../routes/health.js')) },
   { path: '/api/push/public-key', handler: lazyHandler(() => import('../routes/push/public-key.js')) },
@@ -59,11 +79,6 @@ export const apiRoutes = Object.freeze([
     path: '/api/locations/cities',
     handler: lazyHandler(() => import('../routes/locations/cities.js')),
   },
-  { path: '/api/memories', handler: lazyHandler(() => import('../routes/memories.js')) },
-  {
-    path: '/api/memories/:id',
-    handler: lazyHandler(() => import('../routes/memories/[id].js')),
-  },
   { path: '/api/stories/base', handler: lazyHandler(() => import('../routes/stories/base.js')) },
   {
     path: '/api/stories/:storyId',
@@ -89,6 +104,10 @@ export const apiRoutes = Object.freeze([
     handler: lazyHandler(() => import('../routes/trips/[tripId]/media.js')),
   },
   {
+    path: '/api/trips/:tripId/media-signature',
+    handler: lazyHandler(() => import('../routes/trips/[tripId]/media-signature.js')),
+  },
+  {
     path: '/api/trips/:tripId/media-upload',
     handler: lazyHandler(() => import('../routes/trips/[tripId]/media-upload.js')),
   },
@@ -97,17 +116,16 @@ export const apiRoutes = Object.freeze([
     handler: lazyHandler(() => import('../routes/trips/[tripId]/semantic-memories.js')),
   },
   {
+    path: '/api/trips/:tripId/story',
+    handler: lazyHandler(() => import('../routes/trips/[tripId]/story.js')),
+  },
+  {
     path: '/api/trips/:tripId/sync',
     handler: lazyHandler(() => import('../routes/trips/[tripId]/sync.js')),
   },
-  { path: '/api/upload', handler: lazyHandler(() => import('../routes/upload.js')) },
   {
     path: '/api/users/onboarding',
     handler: lazyHandler(() => import('../routes/users/onboarding.js')),
   },
   { path: '/api/version', handler: lazyHandler(() => import('../routes/version.js')) },
-  {
-    path: '/api/video-upload-signature',
-    handler: lazyHandler(() => import('../routes/video-upload-signature.js')),
-  },
 ]);

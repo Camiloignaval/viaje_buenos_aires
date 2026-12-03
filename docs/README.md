@@ -47,6 +47,12 @@ Antes de cualquier cambio:
 4. Diseñar la solución que mejor preserve la experiencia.
 5. Implementar solo si hace Aurora más memorable.
 
+## Estado real del código (nota de mantenimiento)
+
+Estos documentos se escribieron el 2026-07-09. Después de esa fecha el código ya incorporó piezas que aquí figuran como "fuera de alcance de Etapa 2": login por código de correo, viajes conectados, invitaciones, sincronización con backend (Mongo + Cloudinary) y notificaciones.
+
+La regla sigue vigente para lo **nuevo**: no se agregan funciones de Etapa 3 o posteriores sin pasar por el protocolo. Lo ya construido se mantiene y se corrige; no se considera una violación del workflow.
+
 Si existe duda razonable, se conserva la experiencia actual.
 
 ## Etapa 2

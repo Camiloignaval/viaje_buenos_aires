@@ -3,9 +3,9 @@
 // forma, para que la experience React y la vanilla (experience.html) compartan el
 // estado durante la coexistencia strangler-fig.
 //
-// Nota: storage.js también tiene un modo backend (MongoDB vía /api/memories); ese
-// modo no se porta acá — el checklist de la experience React persiste local. Es
-// suficiente para la Etapa 4 (dev/QA local) y no cambia la experiencia visible.
+// Nota: el checklist es 100% local (localStorage). El antiguo modo backend de
+// storage.js (MongoDB vía /api/memories) se eliminó por seguridad: ese endpoint
+// no tenía autenticación. No reintroducir llamadas a /api/memories.
 
 const STORAGE_KEY = "ba-trip-memories";
 

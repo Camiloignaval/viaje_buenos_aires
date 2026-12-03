@@ -10,6 +10,7 @@ import {
   DailyMomentEmail,
   FeedbackReceivedEmail,
   FeedbackNotificationEmail,
+  StoryRequestEmail,
 } from './index.js';
 
 async function renderHtml(Component, props) {
@@ -75,4 +76,18 @@ test('FeedbackNotificationEmail muestra contexto interno sin pedir identidad al 
   assert.match(html, /Nueva sugerencia en Alaia/);
   assert.match(html, /kari@example\.com/);
   assert.match(html, /Más calma en el wizard/);
+});
+
+test('StoryRequestEmail incluye resumen, prompt copiable y JSON del viaje', async () => {
+  const html = await renderHtml(StoryRequestEmail, {
+    summary: { title: 'Lisboa con Kari', destination: 'Lisboa, Portugal', tripId: 'abc123', owner: 'Camilo · c@example.com' },
+    prompt: 'Devuelve SOLO un objeto JSON válido.',
+    tripJson: '{"tripId":"abc123"}',
+    studioUrl: 'https://alaia.cl/admin.html',
+  });
+  assert.match(html, /Nueva historia por preparar/);
+  assert.match(html, /Lisboa, Portugal/);
+  assert.match(html, /<pre[^>]*>Devuelve SOLO un objeto JSON válido\.<\/pre>/);
+  assert.match(html, /&quot;tripId&quot;:&quot;abc123&quot;|"tripId":"abc123"/);
+  assert.match(html, /admin\.html/);
 });

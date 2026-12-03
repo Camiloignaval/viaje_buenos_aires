@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoStoryPackage } from "../data/demoStory";
 import type { User } from "@/features/auth/types";
 import type { Trip } from "@/features/trips/types";
@@ -68,7 +68,16 @@ function memoryResult() {
   };
 }
 
-afterEach(() => vi.resetAllMocks());
+// La entrega visible caduca respecto del instante lógico (NOW): se fija el
+// reloj ahí para que el test no dependa de la fecha real. Solo se falsea Date.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(NOW));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.resetAllMocks();
+});
 
 describe("useProductiveAdaptiveJourney", () => {
   function arrange(result: unknown) {
@@ -106,6 +115,19 @@ describe("useProductiveAdaptiveJourney", () => {
     expect(mocks.acceptMemoryCandidate).toHaveBeenCalledTimes(1);
     expect(mocks.persistSemanticMemory).toHaveBeenCalledTimes(1);
     expect(events.map(({ kind }) => kind)).toContain("memory_persisted");
+  });
+
+  it("se abstiene (silencio) cuando el viaje ya terminó: no compone clima ni moneda", async () => {
+    arrange(transient());
+    const later = "2026-11-20T12:00:00.000Z";
+    vi.setSystemTime(new Date(later));
+    mocks.useAdaptiveJourney.mockReturnValue({ logicalInstant: later, livingContext: { resolvedAt: later }, activities: [] });
+    const events: Array<{ kind: string }> = [];
+    const { result } = renderHook(() => useProductiveAdaptiveJourney({ ...source, observer: (event) => events.push(event) }));
+    await waitFor(() => expect(result.current.status).toBe("settled"));
+    expect(result.current.viewModel).toBeNull();
+    expect(mocks.composeFirstRealExperience).not.toHaveBeenCalled();
+    expect(events.map(({ kind }) => kind)).toContain("contextual_silence");
   });
 
   it("degrades storage, composition and persistence failures to null silence", async () => {

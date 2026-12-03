@@ -1,6 +1,6 @@
 # Buenos Aires 2026 — Camilo ❤ Kari
 
-Guía de viaje interactiva, de un solo archivo, sin dependencias externas.
+Guía de viaje interactiva, de un solo archivo, sin backend.
 
 ## Abrir
 
@@ -47,10 +47,19 @@ Cambiando esas dos líneas, se actualiza toda la guía (botones, iconos, barras 
 
 Un único archivo `index.html` (HTML + CSS + JS inline). Sin build, sin npm, sin frameworks.
 
-## App complementaria (opcional)
+## Guardado
 
-La carpeta `app/` tiene una mini app aparte (Vite + MongoDB + Cloudinary) para
-checklists interactivos y álbum de fotos con backend real. `index.html` puede
-conectarse a ella completando `API_BASE` en su `<script>` — mientras esa
-línea quede vacía, la guía sigue funcionando 100% local. Detalle completo en
+La guía es 100% local: el checklist y los "momentos para grabar" se guardan
+solo en este navegador (`localStorage`). Ya no se conecta a ningún backend ni
+sube fotos o videos: los endpoints legacy que usaba (`/api/memories`,
+`/api/upload`, `/api/video-upload-signature`) se eliminaron de la app. Si quedó
+un video guardado de antes en este navegador, se sigue mostrando y se puede
+quitar. Lo único externo que carga son las fuentes de Google Fonts y el
+pronóstico de Open-Meteo (si no hay internet, ambos fallan sin romper nada).
+
+## App Alaia
+
+La carpeta `app/` es Alaia, la app (PWA React + API serverless en Vercel +
+MongoDB) donde viven los viajes, sus historias y los recuerdos sincronizados.
+Es independiente de esta guía. Detalle completo en
 [`app/README.md`](app/README.md).

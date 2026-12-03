@@ -224,7 +224,7 @@ export const GALLERY_STATES: Record<string, GalleryState> = {
         <EmailStep
           defaultEmail="agus@ejemplo.com"
           submitting={false}
-          submitError="No pudimos enviar el código. Intentá nuevamente."
+          submitError="No pudimos enviar el código. Inténtalo nuevamente."
           onSubmit={noop}
         />
       </EntranceFrame>
@@ -251,7 +251,7 @@ export const GALLERY_STATES: Record<string, GalleryState> = {
         <CodeStep
           email="agus@ejemplo.com"
           submitting={false}
-          submitError="El código no es correcto. Intentá nuevamente."
+          submitError="El código no es correcto. Inténtalo nuevamente."
           onSubmit={noop}
           onUseAnotherEmail={noop}
         />
@@ -380,6 +380,20 @@ export const GALLERY_STATES: Record<string, GalleryState> = {
     // título + partículas): no se envuelve en TripsFrame.
     render: () => <CreateTripWizard onCancel={noop} />,
   },
+  "create-trip-occasion": {
+    label: "Crear viaje · fecha especial (opcional)",
+    render: () => (
+      <CreateTripWizard
+        onCancel={noop}
+        initialStep="occasion"
+        initialData={{
+          startDateTime: "2026-07-18T09:30",
+          endDateTime: "2026-07-24T20:00",
+          specialOccasion: { kind: "birthday", date: "2026-07-20", note: "" },
+        }}
+      />
+    ),
+  },
   "onboarding-name": {
     label: "Alaia · onboarding (nombre)",
     render: () => (
@@ -392,7 +406,7 @@ export const GALLERY_STATES: Record<string, GalleryState> = {
   "onboarding-country": {
     label: "Alaia · onboarding (país)",
     render: () => (
-      <WizardShell question="¿Desde dónde viajás?" onBack={noop} onNext={noop} nextDisabled={false}>
+      <WizardShell question="¿Desde dónde viajas?" onBack={noop} onNext={noop} nextDisabled={false}>
         <CountryCombobox label="País de residencia" value={null} onChange={noop} autoFocus />
       </WizardShell>
     ),
@@ -503,6 +517,9 @@ export const GALLERY_STATES: Record<string, GalleryState> = {
           travelStyle: ["romantic", "gastronomic"],
           travelBudgetStyle: "balanced",
           accommodation: { type: "hotel", name: "Hotel Alaia, Palermo" },
+          travelerNames: ["Ana", "Tomás"],
+          specialOccasion: { kind: "anniversary", date: "2026-07-19", note: "Cinco años juntos" },
+          travelPace: "slow",
         }}
         onEditStep={noop}
         onBack={noop}

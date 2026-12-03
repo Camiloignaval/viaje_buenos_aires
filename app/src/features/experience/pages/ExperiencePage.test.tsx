@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryCache, QueryClientProvider, QueryClient } from "@tanstack/react-query";
@@ -31,6 +31,15 @@ beforeAll(() => {
     configurable: true,
     value: vi.fn().mockResolvedValue(undefined),
   });
+  // Estas aserciones describen la portada pre-viaje: se fija el reloj antes
+  // de Buenos Aires 2026 para que no dependan de la fecha real. Solo se falsea
+  // Date, así los timers reales de Testing Library siguen funcionando.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-07-10T12:00:00-04:00"));
+});
+
+afterAll(() => {
+  vi.useRealTimers();
 });
 
 afterEach(() => {
@@ -172,7 +181,7 @@ describe("ExperiencePage (gates de la rama conectada)", () => {
     expect(await screen.findByText("Buenos Aires, 2026")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "← Volver a Mis viajes" })).toHaveAttribute("href", "/trips");
     expect(getTrip).toHaveBeenCalledWith("trip-ba");
-    expect(getStory).toHaveBeenCalledWith("ba-2026");
+    expect(getStory).toHaveBeenCalledWith("ba-2026", "trip-ba");
   });
 
   it("oculta la salida global cuando Preparativos ya ofrece su regreso contextual", async () => {
@@ -216,7 +225,7 @@ describe("ExperiencePage (resolución por viaje real vía connected)", () => {
 
     expect(await screen.findByText("Buenos Aires, 2026")).toBeInTheDocument();
     expect(getTrip).toHaveBeenCalledWith("trip-ba");
-    expect(getStory).toHaveBeenCalledWith("ba-2026");
+    expect(getStory).toHaveBeenCalledWith("ba-2026", "trip-ba");
   });
 
   it("trip con baseStoryId null muestra EMPTY, nunca Buenos Aires", async () => {

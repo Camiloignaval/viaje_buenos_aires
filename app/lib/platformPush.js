@@ -3,7 +3,15 @@ import webpush from 'web-push';
 import { requireUser } from './platformAuth.js';
 import { getPlatformConfig, requireConfigValue } from './platformConfig.js';
 import { ConfigurationError, RateLimitError, ValidationError } from './platformErrors.js';
-import { getPushEventsCollection, getPushSubscriptionsCollection, getUsersCollection, toObjectId } from './platformMongo.js';
+import { companionEventForTrip, isWithinSendWindow } from './companionEngine.js';
+import {
+  getNotificationDeliveriesCollection,
+  getPushEventsCollection,
+  getPushSubscriptionsCollection,
+  getTripsCollection,
+  getUsersCollection,
+  toObjectId,
+} from './platformMongo.js';
 
 const TEST_LIMIT = 3;
 const TEST_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -131,31 +139,195 @@ export async function setPushPreferences({ userId, preferences, collections = {}
   return next;
 }
 
+// 404/410: el proveedor dice que la suscripción ya no existe (permiso quitado,
+// navegador reinstalado). Se borra: guardar un endpoint muerto no sirve de nada.
 async function registerFailure(subscriptions, subscription, error, now) {
-  const statusCode = Number(error?.statusCode ?? error?.statusCode);
-  const set = { updatedAt: nowIso(now) };
-  if (statusCode === 404 || statusCode === 410) set.revokedAt = nowIso(now);
+  const statusCode = Number(error?.statusCode);
+  if (statusCode === 404 || statusCode === 410) {
+    await subscriptions.deleteOne({ _id: subscription._id });
+    return { expired: true };
+  }
   await subscriptions.updateOne(
     { _id: subscription._id },
-    { $inc: { failureCount: 1 }, $set: set },
+    { $inc: { failureCount: 1 }, $set: { updatedAt: nowIso(now) } },
   );
+  return { expired: false };
 }
 
-export async function sendPushToUser({ userId, payload, collections = {}, now = new Date(), send = webpush.sendNotification }) {
-  configureWebPush();
+export async function sendPushToUser({
+  userId,
+  payload,
+  collections = {},
+  now = new Date(),
+  send = webpush.sendNotification,
+  configure = configureWebPush,
+  options = { TTL: 60 },
+}) {
+  configure();
   const subscriptions = collections.subscriptions ?? (await getPushSubscriptionsCollection());
   const active = await subscriptions.find({ userId: toObjectId(userId, 'userId'), revokedAt: null }).toArray();
   const results = await Promise.all(active.map(async (subscription) => {
     try {
-      await send({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, JSON.stringify(payload), { TTL: 60 });
+      await send({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, JSON.stringify(payload), options);
       await subscriptions.updateOne({ _id: subscription._id }, { $set: { lastSuccessfulPushAt: nowIso(now), updatedAt: nowIso(now), failureCount: 0 } });
       return { ok: true };
     } catch (error) {
-      await registerFailure(subscriptions, subscription, error, now);
-      return { ok: false };
+      const failure = await registerFailure(subscriptions, subscription, error, now);
+      return { ok: false, expired: failure.expired };
     }
   }));
-  return { attempted: active.length, delivered: results.filter((result) => result.ok).length };
+  return {
+    attempted: active.length,
+    delivered: results.filter((result) => result.ok).length,
+    expired: results.filter((result) => result.expired).length,
+  };
+}
+
+// --- Acompañamiento programado (cron) ---------------------------------------
+
+export const COMPANION_PUSH_TYPE = 'COMPANION_PUSH';
+// Un mensaje del día deja de tener sentido al día siguiente: que el proveedor
+// lo descarte si el dispositivo no aparece en unas horas. Urgencia baja: no
+// despierta al teléfono para esto.
+const COMPANION_PUSH_OPTIONS = Object.freeze({ TTL: 6 * 60 * 60, urgency: 'low' });
+// Margen de días para traer candidatos (víspera y día después + zonas horarias).
+const CANDIDATE_MARGIN_DAYS = 2;
+
+/** Una clave por persona, viaje y día local: como máximo un push diario. */
+export function companionDeliveryKey({ tripId, userId, date }) {
+  return `push:companion:${tripId}:${userId}:${date}`;
+}
+
+function shiftIsoDate(now, days) {
+  const value = new Date(now.getTime());
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+let deliveryIndexEnsured = false;
+async function claimDelivery(deliveries, { idempotencyKey, userId, eventType, now }) {
+  if (!deliveryIndexEnsured && typeof deliveries.createIndex === 'function') {
+    await deliveries.createIndex({ idempotencyKey: 1 }, { unique: true });
+    deliveryIndexEnsured = true;
+  }
+  try {
+    const result = await deliveries.updateOne(
+      { idempotencyKey },
+      {
+        $setOnInsert: {
+          idempotencyKey,
+          type: COMPANION_PUSH_TYPE,
+          channel: 'push',
+          eventType,
+          toHash: crypto.createHash('sha256').update(String(userId)).digest('hex'),
+          status: 'processing',
+          createdAt: nowIso(now),
+        },
+      },
+      { upsert: true },
+    );
+    return result.upsertedCount === 1;
+  } catch (error) {
+    if (error?.code === 11000) return false;
+    throw error;
+  }
+}
+
+async function completeDelivery(deliveries, { idempotencyKey, result, now }) {
+  const status = result.delivered > 0 ? 'sent' : result.attempted === 0 ? 'skipped' : 'failed';
+  await deliveries.updateOne(
+    { idempotencyKey },
+    { $set: { status, attempted: result.attempted, delivered: result.delivered, updatedAt: nowIso(now), completedAt: nowIso(now) } },
+  );
+}
+
+/**
+ * Recorre los viajes activos cercanos a hoy y envía, a cada miembro que optó
+ * por el acompañamiento y tiene un dispositivo suscrito, como máximo un push
+ * por viaje y día local. Idempotente vía `notificationDeliveries`: correrlo
+ * varias veces en el mismo día no repite mensajes.
+ */
+export async function runCompanionDispatch({
+  now = new Date(),
+  collections = {},
+  send = webpush.sendNotification,
+  configure = configureWebPush,
+  selectEvent,
+} = {}) {
+  const pickEvent = selectEvent ?? companionEventForTrip;
+  const trips = collections.trips ?? (await getTripsCollection());
+  const users = collections.users ?? (await getUsersCollection());
+  const subscriptions = collections.subscriptions ?? (await getPushSubscriptionsCollection());
+  const deliveries = collections.deliveries ?? (await getNotificationDeliveriesCollection());
+
+  const summary = { trips: 0, outsideWindow: 0, candidates: 0, duplicates: 0, sent: 0, failed: 0, expired: 0 };
+  const candidates = await trips
+    .find(
+      {
+        status: { $ne: 'archived' },
+        startDateTime: { $lte: `${shiftIsoDate(now, CANDIDATE_MARGIN_DAYS)}T23:59` },
+        endDateTime: { $gte: shiftIsoDate(now, -CANDIDATE_MARGIN_DAYS) },
+      },
+      { projection: { _id: 1, startDateTime: 1, endDateTime: 1, destination: 1, status: 1, members: 1, baseStoryId: 1 } },
+    )
+    .toArray();
+
+  let configured = false;
+  const configureOnce = () => {
+    if (!configured) configure();
+    configured = true;
+  };
+
+  for (const trip of candidates) {
+    summary.trips += 1;
+    const timeZone = trip.destination?.timezone;
+    if (!timeZone || !isWithinSendWindow(now, timeZone)) {
+      summary.outsideWindow += 1;
+      continue;
+    }
+    const tripId = String(trip._id);
+    const memberIds = (trip.members ?? []).map((member) => member.userId).filter(Boolean);
+    if (memberIds.length === 0) continue;
+
+    const people = await users.find({ _id: { $in: memberIds } }, { projection: { pushPreferences: 1 } }).toArray();
+    for (const person of people) {
+      const userId = String(person._id);
+      const preferences = normalizePushPreferences(person.pushPreferences);
+      const event = pickEvent({ trip: { ...trip, id: tripId }, preferences, now, timeZone });
+      if (!event) continue;
+      // Sin dispositivo suscrito no se gasta la clave del día.
+      const devices = await subscriptions.countDocuments({ userId: person._id, revokedAt: null });
+      if (devices === 0) continue;
+      summary.candidates += 1;
+
+      const idempotencyKey = companionDeliveryKey({ tripId, userId, date: event.date });
+      if (!(await claimDelivery(deliveries, { idempotencyKey, userId, eventType: event.type, now }))) {
+        summary.duplicates += 1;
+        continue;
+      }
+      let result;
+      try {
+        result = await sendPushToUser({
+          userId,
+          payload: { title: event.title, body: event.body, path: event.path },
+          collections: { subscriptions },
+          now,
+          send,
+          configure: configureOnce,
+          options: COMPANION_PUSH_OPTIONS,
+        });
+      } catch (error) {
+        // Configuración VAPID ausente u otro error: liberar la clave para un reintento.
+        await deliveries.deleteOne({ idempotencyKey });
+        throw error;
+      }
+      await completeDelivery(deliveries, { idempotencyKey, result, now });
+      summary.expired += result.expired ?? 0;
+      if (result.delivered > 0) summary.sent += 1;
+      else summary.failed += 1;
+    }
+  }
+  return summary;
 }
 
 export async function sendTestPush({ user, collections = {}, now = new Date(), send } = {}) {

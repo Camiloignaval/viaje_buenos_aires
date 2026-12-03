@@ -8,6 +8,12 @@ La documentación sigue versionado semántico simple:
 - `MINOR`: agrega documentos, secciones o criterios sin cambiar filosofía.
 - `PATCH`: corrige redacción, enlaces, orden o mantenimiento.
 
+## v1.0.1 — 2026-12-02
+
+### Mantenimiento
+
+- `README.md`: nota sobre el estado real del código, que ya incluye login, invitaciones y sincronización construidos después de v1.0.0. No cambia filosofía ni reglas.
+
 ## v1.0.0 — 2026-07-09
 
 Versión inicial de la documentación oficial de Aurora Etapa 2.

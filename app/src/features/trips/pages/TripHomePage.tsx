@@ -14,6 +14,7 @@ import { rememberTrip } from "@/features/pwa/continuityStore";
 import { TripInvitePanel } from "@/features/sharing/components/TripInvitePanel";
 import type { StoryPackage } from "@/features/story/engine/types";
 import { ActiveTripHome } from "../components/ActiveTripHome";
+import { tripEditUrl } from "../components/edit/editTripData";
 import { resolveTripLifecycle } from "../lib/initialDestination";
 import { tripUrl } from "../lib/tripUrl";
 import type { Trip } from "../types";
@@ -22,6 +23,13 @@ function storyObservation(dataUpdatedAt: number | undefined): string | null {
   if (!dataUpdatedAt) return null;
   const observedAt = new Date(dataUpdatedAt);
   return Number.isFinite(observedAt.getTime()) ? observedAt.toISOString() : null;
+}
+
+// El equipo editorial está preparando la historia (pedido registrado al crear el
+// viaje). Respuestas previas al campo se derivan igual que en el server.
+function storyIsBeingPrepared(trip: Trip): boolean {
+  const status = trip.storyStatus ?? (trip.baseStoryId ? "ready" : "requested");
+  return status === "requested";
 }
 
 function SettledTripHome(props: Readonly<{
@@ -63,8 +71,20 @@ function SettledTripHome(props: Readonly<{
         />
         {!storyReady && (
           <p className="active-trip-home-preparations alaia-reveal alaia-reveal-4">
-            Tu historia todavía no está lista. Cuando esté disponible, vas a poder entrar desde aquí.
+            {storyIsBeingPrepared(trip)
+              ? "Estamos preparando su historia. Les avisaremos por correo cuando esté lista."
+              : "Tu historia todavía no está lista. Cuando esté disponible, vas a poder entrar desde aquí."}
           </p>
+        )}
+        {storyReady && trip.storyStatus === "needs-update" && (
+          <p className="active-trip-home-preparations alaia-reveal alaia-reveal-4">
+            Cambiaron las fechas del viaje: vamos a ajustar su historia con calma. Mientras tanto, pueden seguir leyéndola como está.
+          </p>
+        )}
+        {trip.role === "owner" && (
+          <Link className="trips-secondary-nav alaia-reveal alaia-reveal-4" to={tripEditUrl(trip.id)}>
+            Editar viaje
+          </Link>
         )}
         <TripInvitePanel trip={trip} />
       </div>

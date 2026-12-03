@@ -30,6 +30,8 @@ export function ActiveTripHome(props: {
 }) {
   const { trip, temporalState, to, showAction = true, companionMoment = null } = props;
   const countdown = temporalLabel(temporalState);
+  // Terminado el viaje, la portada habla en pasado y abre el libro.
+  const finished = temporalState?.kind === "just-finished" || temporalState?.kind === "memory";
   const companion = temporalState
     ? describeTripTemporalCompanion(temporalState)
     : "Todo listo para cuando quieras entrar.";
@@ -40,8 +42,11 @@ export function ActiveTripHome(props: {
       : countryIdentity(trip.destination.countryCode, trip.destination.countryName);
 
   return (
-    <section className="active-trip-home alaia-reveal alaia-reveal-3" aria-label="Portada del viaje activo">
-      <p className="active-trip-home-kicker">Nuestra historia</p>
+    <section
+      className={`active-trip-home${finished ? " active-trip-home--book" : ""} alaia-reveal alaia-reveal-3`}
+      aria-label={finished ? "Portada del libro del viaje" : "Portada del viaje activo"}
+    >
+      <p className="active-trip-home-kicker">{finished ? "Lo que vivimos" : "Nuestra historia"}</p>
       <h2 className="active-trip-home-title">{trip.title}</h2>
       <div className="active-trip-home-location">
         {identity && (
@@ -58,7 +63,7 @@ export function ActiveTripHome(props: {
       </div>
       {showAction && (
         <Link className="active-trip-home-action" to={to}>
-          Entrar al viaje
+          {finished ? "Abrir el libro" : "Entrar al viaje"}
         </Link>
       )}
     </section>

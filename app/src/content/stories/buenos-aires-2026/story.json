@@ -2728,7 +2728,7 @@
     "invitationTitle": "Una historia te está esperando",
     "invitationMessage": "Escaneá este código cuando estemos por llegar a Buenos Aires.",
     "qrLandingCopy": "Antes de instalar nada, respirá un segundo. Esto no es una app. Es el comienzo de un recuerdo.",
-    "installPromptCopy": "Agregá esto a tu pantalla de inicio. Va a estar ahí durante todo el viaje."
+    "installPromptCopy": "Agrega esto a tu pantalla de inicio. Va a estar ahí durante todo el viaje."
   },
   "memoryPrompts": {
     "philosophy": "No son tareas ni una checklist. Son pequeñas oportunidades de guardar escenas que normalmente se perderían.",

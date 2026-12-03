@@ -1,8 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { STORY_MANIFESTS } from "../src/content/stories/catalog.js";
 import { loadStoryPackage } from "../src/story/storyPackage/storyPackage.js";
+import { getPlatformCollection, isPlatformMongoConfigured } from "./platformMongo.js";
 
 const PUBLISHED = "published";
+
+// Colección del catálogo runtime: historias publicadas por el admin sin
+// redesplegar. El registro estático (catalog.js) siempre tiene prioridad.
+export const CATALOG_STORIES_COLLECTION = "catalogStories";
 
 function nonEmpty(value) {
   return typeof value === "string" && value.trim().length > 0;
@@ -41,7 +46,32 @@ export function createStoryRegistry(manifests) {
 const STORY_REGISTRY = createStoryRegistry(STORY_MANIFESTS);
 const packageCache = new Map();
 
-export function isRegisteredBaseStory(catalogId) {
+// --- Catálogo runtime (Mongo) ----------------------------------------------
+
+let catalogCollectionProvider = null;
+
+/** Solo para tests: inyecta la colección `catalogStories` (o null para restaurar). */
+export function setCatalogStoriesCollectionProvider(provider) {
+  catalogCollectionProvider = provider;
+}
+
+async function getCatalogStoriesCollection() {
+  if (catalogCollectionProvider) return catalogCollectionProvider();
+  if (!isPlatformMongoConfigured()) return null;
+  return getPlatformCollection(CATALOG_STORIES_COLLECTION);
+}
+
+async function findRuntimeStory(catalogId) {
+  if (!nonEmpty(catalogId) || STORY_REGISTRY.has(catalogId)) return null;
+  const collection = await getCatalogStoriesCollection();
+  if (!collection) return null;
+  const doc = await collection.findOne({ catalogId, status: PUBLISHED });
+  return doc ?? null;
+}
+
+// --- Lookups síncronos del registro estático --------------------------------
+
+export function isStaticBaseStory(catalogId) {
   return STORY_REGISTRY.get(catalogId)?.status === PUBLISHED;
 }
 
@@ -63,11 +93,8 @@ function datePart(value) {
   return typeof value === "string" ? value.slice(0, 10) : "";
 }
 
-/** Valida compatibilidad; nunca selecciona historias por destino. */
-export function isBaseStoryCompatibleWithTrip(catalogId, trip) {
-  const manifest = getStoryManifest(catalogId);
-  if (!manifest || manifest.status !== PUBLISHED) return false;
-  const compatibility = manifest.compatibility ?? {};
+/** Regla pura de compatibilidad (destino + fechas). Nunca selecciona historias. */
+export function matchesStoryCompatibility(compatibility = {}, trip) {
   const destination = trip?.destination;
   if (!destination || typeof destination !== "object") return false;
 
@@ -80,6 +107,39 @@ export function isBaseStoryCompatibleWithTrip(catalogId, trip) {
       || datePart(trip.endDateTime) !== compatibility.travelDates.end) return false;
   }
   return true;
+}
+
+/** Compatibilidad derivada del viaje para una historia publicada a medida. */
+export function compatibilityFromTrip(trip) {
+  return {
+    requiresExplicitAssignment: true,
+    personalized: true,
+    destinationCountryCodes: [trip.destination.countryCode],
+    destinationCityNames: [trip.destination.cityName],
+    travelDates: { start: datePart(trip.startDateTime), end: datePart(trip.endDateTime) },
+  };
+}
+
+/** Variante síncrona: solo registro estático (asignaciones internas del server). */
+export function isStaticBaseStoryCompatibleWithTrip(catalogId, trip) {
+  const manifest = getStoryManifest(catalogId);
+  if (!manifest || manifest.status !== PUBLISHED) return false;
+  return matchesStoryCompatibility(manifest.compatibility ?? {}, trip);
+}
+
+// --- Lookups con fallback estático → Mongo ----------------------------------
+
+export async function isRegisteredBaseStory(catalogId) {
+  if (isStaticBaseStory(catalogId)) return true;
+  return Boolean(await findRuntimeStory(catalogId));
+}
+
+/** Valida compatibilidad; nunca selecciona historias por destino. */
+export async function isBaseStoryCompatibleWithTrip(catalogId, trip) {
+  if (STORY_REGISTRY.has(catalogId)) return isStaticBaseStoryCompatibleWithTrip(catalogId, trip);
+  const runtime = await findRuntimeStory(catalogId);
+  if (!runtime) return false;
+  return matchesStoryCompatibility(runtime.compatibility ?? {}, trip);
 }
 
 async function loadStoryPackageById(catalogId) {
@@ -112,6 +172,21 @@ export function publicBaseStorySummary(manifest, storyPackage) {
   };
 }
 
+function runtimeManifest(doc) {
+  return {
+    catalogId: doc.catalogId,
+    status: doc.status,
+    source: "runtime",
+    immutable: false,
+    compatibility: doc.compatibility,
+    selection: {
+      title: doc.storyPackage?.metadata?.title ?? doc.catalogId,
+      destination: doc.storyPackage?.metadata?.destination ?? "",
+    },
+    media: { basePath: "" },
+  };
+}
+
 export async function listBaseStories() {
   const summaries = [];
   for (const catalogId of listBaseStoryIds()) {
@@ -119,13 +194,67 @@ export async function listBaseStories() {
     const storyPackage = await loadStoryPackageById(catalogId);
     summaries.push(publicBaseStorySummary(manifest, storyPackage));
   }
+  const collection = await getCatalogStoriesCollection();
+  if (collection) {
+    const docs = await collection.find({ status: PUBLISHED }).toArray();
+    for (const doc of docs) summaries.push(publicBaseStorySummary(runtimeManifest(doc), doc.storyPackage));
+  }
   return summaries;
 }
 
 // Traducción única catálogo editorial → Story Package. Nunca usa un default.
 export async function getBaseStory(catalogId) {
   const manifest = STORY_REGISTRY.get(catalogId);
-  const storyPackage = await loadStoryPackageById(catalogId);
-  if (!manifest || !storyPackage) return null;
-  return { ...publicBaseStorySummary(manifest, storyPackage), storyPackage };
+  if (manifest) {
+    const storyPackage = await loadStoryPackageById(catalogId);
+    if (!storyPackage) return null;
+    return { ...publicBaseStorySummary(manifest, storyPackage), storyPackage };
+  }
+
+  const runtime = await findRuntimeStory(catalogId);
+  if (!runtime) return null;
+  // Se revalida al leer: lo que vive en Mongo nunca se sirve sin pasar el contrato.
+  const storyPackage = loadStoryPackage(runtime.storyPackage);
+  return { ...publicBaseStorySummary(runtimeManifest(runtime), storyPackage), storyPackage };
+}
+
+// --- Publicación runtime ----------------------------------------------------
+
+export function runtimeCatalogIdForTrip(tripId) {
+  return `trip-${tripId}`;
+}
+
+export function runtimeStoryPackageIdForTrip(tripId) {
+  return `story-${tripId}`;
+}
+
+/**
+ * Upsert idempotente de una historia a medida en `catalogStories`. El llamador
+ * ya validó el paquete (loadStoryPackage) y su compatibilidad con el viaje.
+ */
+export async function upsertRuntimeStory({ trip, storyPackage, now = new Date().toISOString() }) {
+  const collection = await getCatalogStoriesCollection();
+  if (!collection) throw new Error("El catálogo runtime necesita MongoDB configurado.");
+  const tripId = String(trip._id);
+  const catalogId = runtimeCatalogIdForTrip(tripId);
+  if (typeof collection.createIndex === "function") {
+    await collection.createIndex({ catalogId: 1 }, { unique: true });
+  }
+  await collection.updateOne(
+    { catalogId },
+    {
+      $set: {
+        catalogId,
+        storyPackageId: storyPackage.storyId,
+        tripId,
+        status: PUBLISHED,
+        compatibility: compatibilityFromTrip(trip),
+        storyPackage,
+        updatedAt: now,
+      },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true },
+  );
+  return catalogId;
 }

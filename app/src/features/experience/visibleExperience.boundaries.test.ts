@@ -26,7 +26,7 @@ describe("First Visible Experience boundaries", () => {
     expect(visibleProduction).not.toMatch(/context-engine\/(?:livingContext|decision|companion|editorial)(?:\/|"|')/);
     expect(hook).toContain('import { acceptMemoryCandidate, type MemoryCandidate } from "@/features/context-engine/memory"');
     expect(visibleProduction).not.toMatch(/features\/story\/engine\/(?:storyEngine|progressStore|storyProgress|chapterContent|intelligence)/);
-    expect(session.split("\n").filter((line) => line.includes("context-engine/"))).toEqual([
+    expect(session.split(/\r?\n/).filter((line) => line.includes("context-engine/"))).toEqual([
       'import type { CompanionHistoryEntry } from "@/features/context-engine/companion/contracts";',
       'import type { DecisionPriority } from "@/features/context-engine/decision";',
       'import { fnv1aUtf8 } from "@/features/context-engine/editorial/hash";',

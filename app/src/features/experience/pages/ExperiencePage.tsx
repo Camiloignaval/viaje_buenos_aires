@@ -1,4 +1,6 @@
-import { Link, Navigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { loadStoryPackage } from "@/features/story/engine/storyPackage";
 import { ExperienceContext, useExperienceCtx } from "../components/experienceContext";
 import { ExperienceView, experienceUsesReadingTopbar } from "../components/ExperienceView";
 import { ExperienceUnavailable } from "../components/ExperienceUnavailable";
@@ -54,7 +56,10 @@ function ExperienceRuntime({
   tripStartDateTime?: string;
   contextualCompanion?: ProductiveAdaptiveJourneyState | null;
 }) {
-  const { value, appRef, revealSignature } = useExperience(storyPackage, scopeId, tripTimezone, tripStartDateTime);
+  // Con scopeId (tripId real) los recuerdos salen del teléfono por la sesión.
+  const { value, appRef, revealSignature } = useExperience(storyPackage, scopeId, tripTimezone, tripStartDateTime, {
+    tripSync: Boolean(scopeId),
+  });
   const productiveValue = scopeId ? {
     ...value,
     contextualCompanion,
@@ -149,7 +154,7 @@ export default function ExperiencePage() {
     // Vite reemplaza por `false` en producción). En producción, /experience sin
     // tripId redirige a la lista de viajes, sin fallback implícito a Buenos Aires.
     return import.meta.env.DEV ? (
-      <ExperienceRuntime storyPackage={demoStoryPackage} />
+      <DevDemoExperience />
     ) : (
       <Navigate to="/trips" replace />
     );
@@ -162,4 +167,44 @@ export default function ExperiencePage() {
       </RequireOnboarding>
     </RequireAuth>
   );
+}
+
+// SOLO-DEV: historias de prueba (p. ej. las escritas por una IA siguiendo el
+// prompt editorial) para verlas en el navegador con
+// `/experience?demoStory=lisboa-2027` (+ `&now=YYYY-MM-DD` del modo director).
+// Solo se usa bajo `import.meta.env.DEV`: en producción el glob queda sin uso y
+// Rollup no emite los JSON de fixtures (verificado con `npm run build`).
+const DEV_STORY_FIXTURES = import.meta.glob<{ default: unknown }>(
+  "../../../content/stories/__fixtures__/*.story.json",
+);
+
+function DevDemoExperience() {
+  const [searchParams] = useSearchParams();
+  const demoId = searchParams.get("demoStory");
+  const [fixture, setFixture] = useState<{ id: string; storyPackage: StoryPackage } | { id: string; error: string } | null>(null);
+
+  useEffect(() => {
+    if (!demoId) return;
+    const load = DEV_STORY_FIXTURES[`../../../content/stories/__fixtures__/${demoId}.story.json`];
+    if (!load) {
+      setFixture({ id: demoId, error: `No existe la historia de prueba "${demoId}".` });
+      return;
+    }
+    let cancelled = false;
+    load()
+      .then((module) => {
+        if (!cancelled) setFixture({ id: demoId, storyPackage: loadStoryPackage(module.default) });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setFixture({ id: demoId, error: error instanceof Error ? error.message : String(error) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [demoId]);
+
+  if (!demoId) return <ExperienceRuntime storyPackage={demoStoryPackage} />;
+  if (!fixture || fixture.id !== demoId) return <LoadingScreen />;
+  if ("error" in fixture) return <pre role="alert">{fixture.error}</pre>;
+  return <ExperienceRuntime key={demoId} storyPackage={fixture.storyPackage} />;
 }

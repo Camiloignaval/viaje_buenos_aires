@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useExperienceCtx } from "./experienceContext";
 import { MemoryLightbox } from "./MemoryLightbox";
@@ -44,9 +44,14 @@ const G_STACK = (
 const G_SEND = (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 14V4" /><path d="M8.5 7.5L12 4l3.5 3.5" /><path d="M6 12v7h12v-7" /></svg>
 );
-const G_PEEL = (
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4h7l4 4v12H7z" /><path d="M14 4v4h4" /></svg>
+// Borrar: la hoja con un trazo que la atraviesa — sin papelera, porque no la hay.
+const G_ERASE = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4h7l4 4v12H7z" /><path d="M14 4v4h4" /><path d="M5 18L19 8" /></svg>
 );
+
+/** Copy del borrado real (Art. 11): calmo, honesto, sin papelera que no existe. */
+export const MEMORY_DELETE_CONFIRMATION_SHARED = "Este recuerdo se borrará para ustedes dos. No se puede deshacer.";
+export const MEMORY_DELETE_CONFIRMATION_LOCAL = "Este recuerdo se borrará de este teléfono. No se puede deshacer.";
 const G_CLOSE = (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
 );
@@ -146,7 +151,7 @@ function MemorySyncStatus({ memory }: { memory: Memory }) {
 type SavedMemoryMode = "view" | "editing" | "confirming-delete";
 
 export function SavedMemory({ memory, dateLabel }: { memory: Memory; dateLabel?: string }) {
-  const { actions, photoUrls } = useExperienceCtx();
+  const { actions, photoUrls, syncEnabled } = useExperienceCtx();
   const [mode, setMode] = useState<SavedMemoryMode>("view");
   const [whisperOpen, setWhisperOpen] = useState(false);
   const [draftNote, setDraftNote] = useState(memory.note);
@@ -322,10 +327,16 @@ export function SavedMemory({ memory, dateLabel }: { memory: Memory; dateLabel?:
         >
           {mode === "confirming-delete" ? (
             <>
-              <p>¿Eliminar este recuerdo? Puedes conservarlo.</p>
+              {/* Honesto (Art. 11): esto borra de verdad — lápida sincronizada,
+                  fotos fuera del teléfono y de Cloudinary. No hay papelera. */}
+              <p>
+                {syncEnabled
+                  ? MEMORY_DELETE_CONFIRMATION_SHARED
+                  : MEMORY_DELETE_CONFIRMATION_LOCAL}
+              </p>
               <div className="memory-whisper-actions">
-                <button type="button" onClick={closeWhisper}>Conservar</button>
-                <button type="button" onClick={() => actions.archiveMemory(memory.id)}>Eliminar</button>
+                <button type="button" onClick={closeWhisper}>Dejarlo aquí</button>
+                <button type="button" onClick={() => actions.deleteMemory(memory.id)}>Eliminar</button>
               </div>
             </>
           ) : (
@@ -344,7 +355,7 @@ export function SavedMemory({ memory, dateLabel }: { memory: Memory; dateLabel?:
                 }}>{G_STACK}</button>
               ) : null}
               <button type="button" className="memory-mark" aria-label="compartirlo aparte" title="Compartir" onClick={shareMemory}>{G_SEND}</button>
-              <button type="button" className="memory-mark" aria-label="eliminar el recuerdo" title="Eliminar" onClick={() => setMode("confirming-delete")}>{G_PEEL}</button>
+              <button type="button" className="memory-mark" aria-label="eliminar el recuerdo" title="Eliminar" onClick={() => setMode("confirming-delete")}>{G_ERASE}</button>
               <button type="button" className="memory-mark" aria-label="seguir leyendo" title="Seguir leyendo" onClick={closeWhisper}>{G_CLOSE}</button>
             </div>
           )}
@@ -374,6 +385,9 @@ export function SavedMemory({ memory, dateLabel }: { memory: Memory; dateLabel?:
             setLightboxIndex(null);
             setManagingPhotos(false);
           }}
+          removeConfirmation={syncEnabled
+            ? "Esta foto se borrará para ustedes dos. No se puede deshacer."
+            : "Esta foto se borrará de este teléfono. No se puede deshacer."}
           onRemove={managingPhotos ? (index) => {
             const photo = resolvedPhotos[index];
             if (photo) actions.removeMemoryPhoto(memory.id, photo.id);
@@ -472,16 +486,32 @@ export function MemoryInvitation({
   const photoBtnRef = useRef<HTMLButtonElement>(null);
   const canSettle = note.trim().length > 0 || staged.length > 0;
 
+  const [saveFailed, setSaveFailed] = useState(false);
+
+  // Guarda y, si el teléfono no aceptó el recuerdo (cuota llena, modo privado),
+  // lo deja tal cual en la hoja con un aviso suave para reintentar.
+  const settle = useCallback(() => {
+    savingRef.current = true;
+    setSettling(true);
+    setSaveFailed(false);
+    const onFailure = () => {
+      savingRef.current = false;
+      setSettling(false);
+      setSaveFailed(true);
+    };
+    void Promise.resolve(actions.createMemory(chapterId, activityId, note.trim()))
+      .then((saved) => {
+        if (saved === false) onFailure();
+      })
+      .catch(onFailure);
+  }, [actions, activityId, chapterId, note]);
+
   // Se asienta sola: sin botón guardar, al reposar la escritura una línea.
   useEffect(() => {
     if (!writing || !canSettle || savingRef.current) return;
-    const timer = setTimeout(() => {
-      savingRef.current = true;
-      setSettling(true);
-      actions.createMemory(chapterId, activityId, note.trim());
-    }, 900);
+    const timer = setTimeout(settle, 900);
     return () => clearTimeout(timer);
-  }, [actions, activityId, canSettle, chapterId, note, staged.length, writing]);
+  }, [settle, canSettle, staged.length, writing]);
 
   // Autogrow real: la línea crece con el contenido, sin altura fija ni scroll
   // hasta un máximo. Fallback aislado en React, sin dependencias, estable en mobile.
@@ -606,9 +636,18 @@ export function MemoryInvitation({
           </button>
         </div>
       </div>
-      <p className="memory-settling-status" aria-live="polite">
-        {settling ? "El recuerdo se está asentando en la hoja." : "Se asentará solo cuando haya una línea o una foto."}
-      </p>
+      {saveFailed ? (
+        <p className="memory-settling-status memory-save-failed" role="status" aria-live="polite">
+          No pudimos guardar este recuerdo en el teléfono. Sigue aquí; inténtalo de nuevo.{" "}
+          <button type="button" className="memory-sync-retry" onClick={settle}>
+            Intentar de nuevo
+          </button>
+        </p>
+      ) : (
+        <p className="memory-settling-status" aria-live="polite">
+          {settling ? "El recuerdo se está asentando en la hoja." : "Se asentará solo cuando haya una línea o una foto."}
+        </p>
+      )}
       {hiddenFileInput}
     </div>
   );

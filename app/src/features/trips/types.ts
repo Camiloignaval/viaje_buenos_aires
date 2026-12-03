@@ -59,12 +59,30 @@ export interface TripMember {
   joinedAt: string;
 }
 
+// Estado editorial de la historia: "requested" mientras el equipo la prepara,
+// "ready" cuando tiene baseStoryId publicado; "needs-update" cuando cambiaron
+// las fechas después de publicarla (sigue legible mientras el equipo la ajusta).
+// El server lo deriva en legacy.
+export type StoryStatus = "requested" | "ready" | "needs-update";
+
+export type SpecialOccasionKind = "birthday" | "anniversary" | "proposal" | "other";
+
+export interface SpecialOccasion {
+  kind: SpecialOccasionKind;
+  date?: string;
+  note?: string;
+}
+
+export type TravelPace = "slow" | "balanced" | "intense";
+
 export interface Trip {
   id: string;
   title: string;
   // Viajes legacy guardan destination como string; los nuevos, como objeto estructurado.
   destination: string | TripDestination;
   baseStoryId: string | null;
+  // Opcional en el tipo para tolerar respuestas cacheadas previas al campo.
+  storyStatus?: StoryStatus;
   status: TripStatus;
   role: string | null;
   updatedAt: string;
@@ -82,4 +100,8 @@ export interface Trip {
   travelStyle?: string[];
   travelBudgetStyle?: string;
   travelBudget?: TravelBudget;
+  // Perfil narrativo opcional (wizard v2).
+  travelerNames?: string[];
+  specialOccasion?: SpecialOccasion;
+  travelPace?: TravelPace;
 }

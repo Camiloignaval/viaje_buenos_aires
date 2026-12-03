@@ -7,7 +7,7 @@ describe("onboardingSchema", () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error.issues.find((i) => i.path[0] === "displayName")?.message).toBe(
-        "Decinos cómo te llamamos.",
+        "Dinos cómo te llamamos.",
       );
     }
   });

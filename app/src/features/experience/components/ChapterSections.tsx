@@ -9,6 +9,8 @@ import { mostRecent } from "../lib/memoryGrouping";
 import { photoSlotKey } from "../lib/photoSlot";
 import { getChapterReferenceDate } from "@/features/story/engine/storyProgress";
 import { resolveStoryMediaUrl } from "@/features/story/engine/storyMedia";
+import { buildDayDirectionsUrl } from "@/story/route/dayDirections.js";
+import "./dayRouteLink.css";
 import { ChapterStatus } from "@/features/story/engine/types";
 import { useSession } from "@/features/auth/hooks/useSession";
 import { createMoney, normalizeLegacyMoney } from "@/features/context-engine/money";
@@ -432,7 +434,9 @@ function ActivityPageMarks({
         question=""
         hint={hint}
         staged={staged}
-        whisper="Aquí va a quedar la foto de este momento"
+        // "Cabe", no "va a quedar": un espacio que se ofrece, no una tarea
+        // pendiente (Art. 3 y 11). Misma voz que el cierre del día.
+        whisper="Si quieren, aquí cabe la foto de este momento"
       />
     </div>
   );
@@ -766,11 +770,18 @@ export function ChapterHero({ chapter, openLine }: { chapter: Chapter; openLine:
   const { storyPackage } = useExperienceCtx();
   const chapterDate = formatChapterDate(getChapterReferenceDate(chapter, storyPackage));
   const hero = heroImageForChapter(chapter);
+  const dayRoute = buildDayDirectionsUrl(chapter, storyPackage);
   return (
     <header className="day-masthead">
       <p className="day-masthead-kicker">Día {toRoman(chapter.order)} · {chapterDate}</p>
       <h1>{chapter.title}</h1>
       <p className="day-masthead-open">{openLine}</p>
+      {/* El recorrido del día, callado: un enlace a Google Maps, no un mapa. */}
+      {dayRoute ? (
+        <p className="day-route-link">
+          <a href={dayRoute} target="_blank" rel="noopener">Ver el recorrido del día</a>
+        </p>
+      ) : null}
       {hero ? <ReferenceLamina src={hero} alt={`Fotografía de referencia de ${chapter.title}`} /> : null}
       <SceneFilete />
     </header>

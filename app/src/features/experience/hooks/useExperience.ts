@@ -12,19 +12,23 @@ import {
 import {
   loadMemories,
   createNoteMemory,
+  createNoteMemoryReporting,
   toggleFavorite,
-  archiveMemory,
+  deleteMemory,
+  removePhotoFromMemory,
   updateMemory,
 } from "@/features/album/data/memoryStore";
-import { savePhotoBlob } from "@/features/album/data/photoStore";
+import { deletePhotoBlob, savePhotoBlob } from "@/features/album/data/photoStore";
 import {
   syncNow,
+  syncTrip,
   extractTokenFromUrl,
   saveSyncToken,
   getSyncToken,
   isRemotePhotoUrl,
 } from "@/features/sync/syncClient";
-import { loadPhotoStatuses } from "@/features/sync/uploadStatusStore";
+import { clearPhotoStatus, loadPhotoStatuses } from "@/features/sync/uploadStatusStore";
+import { clearRetry, photoRetryKey, resetAllRetries } from "@/features/sync/retryBackoff";
 import {
   calendarDateFrom,
   calendarDaysBetween,
@@ -50,6 +54,54 @@ import type {
   PhotoSyncStatus,
 } from "../experienceTypes";
 import { prefersReducedMotion } from "@/lib/prefersReducedMotion";
+import { resolveStoryMediaUrl } from "@/features/story/engine/storyMedia";
+
+/**
+ * Borra del teléfono los Blob de fotos locales que ya ningún recuerdo usa
+ * (borrado honesto, Art. 11). Las URLs remotas las borra el servidor.
+ */
+function releaseLocalPhotos(scope: string, photoIds: string[]): void {
+  const stillUsed = new Set(
+    loadMemories(scope, undefined, { includeArchived: true }).flatMap((memory) => memory.photos ?? []),
+  );
+  for (const photoId of photoIds) {
+    if (isRemotePhotoUrl(photoId) || stillUsed.has(photoId)) continue;
+    clearPhotoStatus(scope, photoId);
+    clearRetry(scope, photoRetryKey(photoId));
+    void deletePhotoBlob(photoId).catch(() => undefined);
+  }
+}
+
+export interface UseExperienceOptions {
+  /**
+   * El scope es un viaje conectado real (tripId): los recuerdos salen del
+   * teléfono vía /api/trips/:tripId/media-upload + /sync con la sesión.
+   */
+  tripSync?: boolean;
+}
+
+const CLOCK_REFRESH_MS = 60_000;
+
+let persistentStorageRequested = false;
+
+/**
+ * Pide al navegador que no desaloje el storage local (fotos en IndexedDB,
+ * recuerdos en localStorage) bajo presión de espacio. Una sola vez por sesión y
+ * sin romper nada donde la API no existe.
+ */
+function requestPersistentStorageOnce(): void {
+  if (persistentStorageRequested) return;
+  persistentStorageRequested = true;
+  try {
+    const storage = typeof navigator !== "undefined" ? navigator.storage : undefined;
+    if (!storage?.persist) return;
+    void Promise.resolve(storage.persisted?.())
+      .then((already) => (already ? true : storage.persist()))
+      .catch(() => undefined);
+  } catch {
+    /* sin StorageManager: los datos siguen locales igual */
+  }
+}
 
 export interface UseExperienceResult {
   value: ExperienceContextValue;
@@ -62,6 +114,7 @@ export function useExperience(
   scopeId: string = storyPackage.storyId,
   tripTimezone?: string,
   tripStartDateTime?: string,
+  { tripSync = false }: UseExperienceOptions = {},
 ): UseExperienceResult {
   // Scope de persistencia: progreso, recuerdos, fotos, intro y tema se keyean
   // por acá. Para un trip conectado es su tripId; para el demo local, el id del
@@ -80,13 +133,30 @@ export function useExperience(
   const [searchParams] = useSearchParams();
   const nowOverride = import.meta.env.DEV ? searchParams.get("now") : null;
   const narrativeTimezone = resolveStoryTimezone(storyPackage, tripTimezone);
+  // Reloj vivo: con la PWA abierta toda la noche, el capítulo de mañana tiene que
+  // abrirse sin recargar. Se refresca cada minuto y al volver a la app.
+  const [clockTick, setClockTick] = useState(0);
+  useEffect(() => {
+    const tick = () => setClockTick((value) => value + 1);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    const intervalId = window.setInterval(tick, CLOCK_REFRESH_MS);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
   const now = useMemo(() => {
     if (nowOverride) {
       const simulated = narrativeNowFrom(nowOverride, narrativeTimezone);
       if (simulated) return simulated;
     }
     return new Date();
-  }, [nowOverride, narrativeTimezone]);
+    // clockTick fuerza un "ahora" nuevo; el override de director siempre gana.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nowOverride, narrativeTimezone, clockTick]);
   const [themePref, setThemePref] = useState<Theme>(() => {
     try {
       return localStorage.getItem(themeStorageKey) === "light" ? "light" : "dark";
@@ -146,19 +216,46 @@ export function useExperience(
     return overlay;
   }, [nowOverride, now, chapterStatuses, storyPackage, narrativeTimezone]);
 
-  const view: StoryView = useMemo(
+  const engineView: StoryView = useMemo(
     () => getStoryView(storyPackage, { now, chapterStatuses: chapterStatusesForView, timezone: narrativeTimezone, tripStartDateTime }),
     [storyPackage, now, chapterStatusesForView, narrativeTimezone, tripStartDateTime],
   );
 
+  // ---- Lectura elegida desde el índice ----
+  // Releer un día vivido (o, en modo libro, abrir cualquier capítulo con fecha
+  // alcanzada) no cambia el progreso: solo decide qué página está abierta. Un
+  // capítulo bloqueado nunca se abre por esta vía.
+  const [readingChapterId, setReadingChapterId] = useState<string | null>(null);
+  const view: StoryView = useMemo(() => {
+    if (!readingChapterId || readingChapterId === engineView.visibleChapter?.id) return engineView;
+    const isSpecial = readingChapterId === storyPackage.specialChapter?.id;
+    const chapter = isSpecial
+      ? storyPackage.specialChapter
+      : storyPackage.chapters.find((candidate) => candidate.id === readingChapterId);
+    if (!chapter) return engineView;
+    const status = isSpecial
+      ? engineView.specialChapterStatus
+      : engineView.completedChapters.includes(chapter.id)
+        ? ChapterStatus.COMPLETED
+        : engineView.availableChapters.includes(chapter.id)
+          ? (chapterStatusesForView[chapter.id] ?? ChapterStatus.AVAILABLE)
+          : ChapterStatus.LOCKED;
+    if (!status || status === ChapterStatus.LOCKED) return engineView;
+    return {
+      ...engineView,
+      currentMode: isSpecial ? StoryMode.EPILOGUE : StoryMode.IN_PROGRESS,
+      visibleChapter: { ...chapter, status } as StoryView["visibleChapter"],
+    };
+  }, [engineView, readingChapterId, storyPackage, chapterStatusesForView]);
+
   // ---- Memorias (localStorage, sincrónico) ----
+  const visibleChapterId = view.visibleChapter?.id ?? null;
   const memories = useMemo<Memory[]>(() => {
-    const chapter = view.visibleChapter;
-    if (!chapter) return [];
-    return loadMemories(scope).filter((memory) => memory.chapterId === chapter.id);
+    if (!visibleChapterId) return [];
+    return loadMemories(scope).filter((memory) => memory.chapterId === visibleChapterId);
     // memoriesVersion fuerza recarga tras cada CRUD
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, view.visibleChapter, memoriesVersion]);
+  }, [scope, visibleChapterId, memoriesVersion]);
 
   const needsTripWide =
     view.currentMode === StoryMode.EPILOGUE || showingTripAlbum;
@@ -174,6 +271,7 @@ export function useExperience(
   // local y no hay "subida" que mostrar. Regla de verdad: URL remota ⇒ uploaded;
   // id local ⇒ el estado persistido (uploading/failed) o "pending" por defecto.
   const syncEnabled = useMemo(() => {
+    if (tripSync) return true;
     try {
       return Boolean(getSyncToken(scope));
     } catch {
@@ -181,7 +279,7 @@ export function useExperience(
     }
     // memoriesVersion refresca tras guardar el token desde ?token= y tras cada sync
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, memoriesVersion]);
+  }, [scope, memoriesVersion, tripSync]);
 
   const photoStatuses = useMemo<Record<string, PhotoSyncStatus>>(() => {
     if (!syncEnabled) return {};
@@ -287,6 +385,12 @@ export function useExperience(
   // Inicializa el estado de la intro según el modo (espejo del bloque en renderNow).
   useEffect(() => {
     if (view.currentMode === StoryMode.PRE_TRIP && coverIntroState === "idle") {
+      // Sin video de apertura no hay intro que reproducir: la portada queda fija
+      // arriba del índice (ver PreTrip) y no se fuerza el salto al índice.
+      if (!resolveStoryMediaUrl(storyPackage.assets?.introVideo)) {
+        setCoverIntroState("done");
+        return;
+      }
       let seen = false;
       try {
         seen = window.sessionStorage.getItem(introSeenKey) === "1";
@@ -309,6 +413,7 @@ export function useExperience(
   }, [
     view.currentMode,
     coverIntroState,
+    storyPackage.assets?.introVideo,
     introSeenKey,
     markIntroSeen,
     scheduleIndexUnlock,
@@ -420,26 +525,46 @@ export function useExperience(
   // `onProgress` = bumpMemories: refresca la UI en cada cambio de estado de foto
   // (Subiendo…/Sincronizada/Falló) sin esperar a que termine toda la corrida.
   // Siempre se bumpea al final para que un fallo también quede visible.
-  const trySyncInBackground = useCallback(async () => {
+  //
+  // `userInitiated`: la persona acaba de guardar/editar/borrar ⇒ se intenta ya,
+  // aunque el último sync haya fallado. El polling/foco/montaje respeta la espera
+  // exponencial (20 s → 15 min) para no martillar un backend caído.
+  const trySyncInBackground = useCallback(async (userInitiated = false) => {
     if (syncingRef.current) return;
     syncingRef.current = true;
     try {
-      const merged = await syncNow(scope, bumpMemories);
+      // Viaje conectado ⇒ sync por sesión; si no, el flujo legacy por token (que
+      // sin token no toca la red). Cualquier fallo queda pendiente y reintentable.
+      const options = { respectBackoff: !userInitiated };
+      const merged = tripSync
+        ? await syncTrip(scope, bumpMemories, options)
+        : await syncNow(scope, bumpMemories, options);
       if (merged) {
         setChapterStatuses(loadProgress(scope));
       }
+    } catch (error) {
+      console.error("[alaia sync] el sync en segundo plano falló; queda pendiente", error);
     } finally {
       syncingRef.current = false;
       bumpMemories();
     }
-  }, [scope, bumpMemories]);
+  }, [scope, bumpMemories, tripSync]);
+
+  // Pide almacenamiento persistente una vez: lo guardado acá no debe desalojarse.
+  useEffect(() => {
+    requestPersistentStorageOnce();
+  }, []);
 
   // Refetch: al montar, al volver online, al recuperar foco/visibilidad y con un
   // polling discreto (20 s) SOLO mientras la página está visible. Sin WebSocket/SSE,
   // sin polling agresivo — reusa el mismo camino local-first de sync.
   useEffect(() => {
     void trySyncInBackground();
-    const onOnline = () => void trySyncInBackground();
+    // Volvió la red: las esperas de reintento ya no aplican.
+    const onOnline = () => {
+      resetAllRetries(scope);
+      void trySyncInBackground();
+    };
     const onFocus = () => void trySyncInBackground();
     const onVisibility = () => {
       if (document.visibilityState === "visible") void trySyncInBackground();
@@ -458,7 +583,7 @@ export function useExperience(
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(intervalId);
     };
-  }, [trySyncInBackground]);
+  }, [trySyncInBackground, scope]);
 
   // ---- Helpers de scroll (espejo de scrollToReadingPage/scrollCurrentBookTo) ----
   const scrollBookTo = useCallback((target: HTMLElement | null) => {
@@ -551,8 +676,8 @@ export function useExperience(
         });
         bumpMemories();
       },
-      openLockedChapter(_chapterId, unlockLabel) {
-        setLockedChapterNotice(chooseLockedChapterNotice(unlockLabel));
+      openLockedChapter(_chapterId, unlockLabel, waitingForPrevious = false) {
+        setLockedChapterNotice(chooseLockedChapterNotice(unlockLabel, waitingForPrevious));
       },
       closeLockedChapter() {
         setLockedChapterNotice(null);
@@ -577,12 +702,25 @@ export function useExperience(
       async createMemory(chapterId, activityId, note) {
         const key = photoSlotKey(chapterId, activityId);
         const staged = stagedPhotosBySlot.get(key) ?? [];
-        if (!note && staged.length === 0) return;
+        if (!note && staged.length === 0) return false;
+        // Solo se suelta lo que la persona estaba escribiendo cuando el recuerdo
+        // quedó guardado de verdad en el teléfono (fotos en IndexedDB + metadata).
         const photos: string[] = [];
-        for (const photo of staged) {
-          photos.push(await savePhotoBlob(photo.file));
+        try {
+          for (const photo of staged) {
+            photos.push(await savePhotoBlob(photo.file));
+          }
+        } catch (error) {
+          console.error("[alaia memorias] no se pudo guardar la foto en el teléfono", error);
+          void Promise.all(photos.map((id) => deletePhotoBlob(id).catch(() => undefined)));
+          return false;
         }
-        createNoteMemory(scope, chapterId, activityId, note, { photos });
+        const { saved } = createNoteMemoryReporting(scope, chapterId, activityId, note, { photos });
+        if (!saved) {
+          console.error("[alaia memorias] el storage local rechazó el recuerdo; se conserva el borrador");
+          void Promise.all(photos.map((id) => deletePhotoBlob(id).catch(() => undefined)));
+          return false;
+        }
         staged.forEach((photo) => URL.revokeObjectURL(photo.url));
         setStagedPhotosBySlot((prev) => {
           const next = new Map(prev);
@@ -590,15 +728,37 @@ export function useExperience(
           return next;
         });
         bumpMemories();
+        void trySyncInBackground(true);
+        return true;
       },
       selectPlace(chapterId, activityId, place) {
         if (!place) return;
         createNoteMemory(scope, chapterId, activityId, place);
         bumpMemories();
+        void trySyncInBackground(true);
       },
       selectEpiloguePhoto(chapterId, activityId, photoId) {
         createNoteMemory(scope, chapterId, activityId, "", { photos: [photoId] });
         bumpMemories();
+        void trySyncInBackground(true);
+      },
+      openChapter(chapterId) {
+        setConfirmingClose(false);
+        setLockedChapterNotice(null);
+        setJustTransformed(false);
+        setShowingTripAlbum(false);
+        setIndexNavigationOpen(false);
+        readingReturnScrollTopRef.current = null;
+        setReadingChapterId(chapterId);
+        postRenderRef.current = () => scrollToReadingPage();
+      },
+      closeChapter() {
+        setConfirmingClose(false);
+        setLockedChapterNotice(null);
+        setShowingTripAlbum(false);
+        setIndexNavigationOpen(false);
+        readingReturnScrollTopRef.current = null;
+        setReadingChapterId(null);
       },
       addStagedPhotos(chapterId, activityId, files) {
         const key = photoSlotKey(chapterId, activityId);
@@ -645,13 +805,19 @@ export function useExperience(
         toggleFavorite(scope, memoryId);
         bumpMemories();
       },
-      archiveMemory(memoryId) {
-        archiveMemory(scope, memoryId);
+      deleteMemory(memoryId) {
+        // Borrado real (Art. 11): lápida sincronizada + Blob local fuera. El
+        // servidor borra de Cloudinary lo que ya nadie referencia.
+        const deleted = deleteMemory(scope, memoryId);
+        if (!deleted) return;
+        releaseLocalPhotos(scope, deleted.removedPhotos);
         bumpMemories();
+        void trySyncInBackground(true);
       },
       editMemoryNote(memoryId, note) {
         updateMemory(scope, memoryId, { note });
         bumpMemories();
+        void trySyncInBackground(true);
       },
       async addPhotosToMemory(memoryId, files) {
         const existing = loadMemories(scope).find((memory) => memory.id === memoryId);
@@ -663,16 +829,16 @@ export function useExperience(
         if (newIds.length === 0) return;
         updateMemory(scope, memoryId, { photos: [...existing.photos, ...newIds] });
         bumpMemories();
+        void trySyncInBackground(true);
       },
       removeMemoryPhoto(memoryId, photoId) {
-        // Solo quita la referencia — nunca destruye el blob (mismo criterio que
-        // archiveMemory: el dato subyacente se conserva).
-        const existing = loadMemories(scope).find((memory) => memory.id === memoryId);
-        if (!existing) return;
-        updateMemory(scope, memoryId, {
-          photos: existing.photos.filter((id) => id !== photoId),
-        });
+        // Quitar una foto es borrarla: lápida de foto si ya era compartida (no
+        // vuelve por una copia vieja; el servidor la borra de Cloudinary) y el
+        // Blob local fuera si ningún otro recuerdo la usa.
+        if (!removePhotoFromMemory(scope, memoryId, photoId)) return;
+        releaseLocalPhotos(scope, [photoId]);
         bumpMemories();
+        void trySyncInBackground(true);
       },
       reorderMemoryPhotos(memoryId, photoIds) {
         const existing = loadMemories(scope).find((memory) => memory.id === memoryId);
@@ -686,9 +852,12 @@ export function useExperience(
 
         updateMemory(scope, memoryId, { photos: [...orderedIds, ...remainingIds] });
         bumpMemories();
+        void trySyncInBackground(true);
       },
       retryPhotoSync() {
-        void trySyncInBackground();
+        // "Reintentar" explícito: se ignoran las esperas acumuladas.
+        resetAllRetries(scope);
+        void trySyncInBackground(true);
       },
       openAlbum() {
         setShowingTripAlbum(true);
@@ -748,6 +917,8 @@ export function useExperience(
     scopeId: scope,
     view,
     chapterStatuses: chapterStatusesForView,
+    readingChapterId: readingChapterId && view !== engineView ? readingChapterId : null,
+    tripTimezone: narrativeTimezone,
     now,
     interactive: true,
     theme,

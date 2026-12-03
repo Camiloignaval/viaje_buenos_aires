@@ -1,5 +1,5 @@
 import { toObjectId } from './platformMongo.js';
-import { isBaseStoryCompatibleWithTrip, isRegisteredBaseStory } from './platformStories.js';
+import { isStaticBaseStory, isStaticBaseStoryCompatibleWithTrip } from './platformStories.js';
 
 // El catálogo (platformStories) es el dueño del id canónico; se re-exporta para
 // no duplicar la constante ni romper importadores existentes.
@@ -46,7 +46,34 @@ export const TRAVEL_REASONS = Object.freeze({
   work: 'work',
   studies: 'studies',
   first_time: 'first_time',
+  anniversary: 'anniversary',
+  other: 'other',
 });
+
+// Estado editorial de la historia del viaje. `requested`: el viaje existe y el
+// equipo prepara su historia; `ready`: tiene un baseStoryId publicado;
+// `needs-update`: la historia publicada sigue legible, pero las fechas del viaje
+// cambiaron después y el equipo tiene que ajustarla.
+export const STORY_STATUSES = Object.freeze({
+  requested: 'requested',
+  ready: 'ready',
+  needsUpdate: 'needs-update',
+});
+export const SPECIAL_OCCASION_KINDS = Object.freeze({
+  birthday: 'birthday',
+  anniversary: 'anniversary',
+  proposal: 'proposal',
+  other: 'other',
+});
+export const TRAVEL_PACES = Object.freeze({
+  slow: 'slow',
+  balanced: 'balanced',
+  intense: 'intense',
+});
+const MAX_TRAVELER_NAMES = 8;
+const TRAVELER_NAME_MAX_LENGTH = 40;
+const SPECIAL_OCCASION_NOTE_MAX_LENGTH = 140;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export const TRAVEL_STYLES = Object.freeze({
   romantic: 'romantic',
   relaxed: 'relaxed',
@@ -212,13 +239,80 @@ function normalizeTravelBudget(budgetStyle, input) {
   return { amount, currency, style: budgetStyle };
 }
 
+// Campos narrativos opcionales (wizard v2): nombres de quienes viajan, ocasión
+// especial y ritmo. Ausentes o vacíos ⇒ no se persisten; presentes ⇒ se validan.
+function normalizeTravelerNames(value) {
+  if (value == null) return undefined;
+  if (!Array.isArray(value)) throw new Error('Los nombres de quienes viajan son inválidos.');
+  const names = value.map((item) => String(item ?? '').trim()).filter(Boolean);
+  if (names.length === 0) return undefined;
+  if (names.length > MAX_TRAVELER_NAMES) {
+    throw new Error(`Pueden indicar como máximo ${MAX_TRAVELER_NAMES} nombres.`);
+  }
+  if (names.some((name) => name.length > TRAVELER_NAME_MAX_LENGTH)) {
+    throw new Error(`Cada nombre puede tener como máximo ${TRAVELER_NAME_MAX_LENGTH} caracteres.`);
+  }
+  return names;
+}
+
+function isCalendarDate(value) {
+  if (!DATE_PATTERN.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function normalizeSpecialOccasion(input, { startDateTime, endDateTime }) {
+  if (input == null) return undefined;
+  if (typeof input !== 'object' || Array.isArray(input)) throw new Error('La ocasión especial es inválida.');
+  const kind = String(input.kind ?? '');
+  if (!SPECIAL_OCCASION_KINDS[kind]) throw new Error('La ocasión especial es inválida.');
+  const occasion = { kind };
+
+  if (input.date != null && String(input.date).trim() !== '') {
+    const date = String(input.date).trim();
+    if (!isCalendarDate(date)) throw new Error('La fecha de la ocasión especial es inválida.');
+    if (date < startDateTime.slice(0, 10) || date > endDateTime.slice(0, 10)) {
+      throw new Error('La fecha de la ocasión especial debe caer dentro del viaje.');
+    }
+    occasion.date = date;
+  }
+
+  if (input.note != null && String(input.note).trim() !== '') {
+    const note = String(input.note).trim();
+    if (note.length > SPECIAL_OCCASION_NOTE_MAX_LENGTH) {
+      throw new Error(`La nota de la ocasión puede tener como máximo ${SPECIAL_OCCASION_NOTE_MAX_LENGTH} caracteres.`);
+    }
+    occasion.note = note;
+  }
+
+  return occasion;
+}
+
+function normalizeTravelPace(value) {
+  if (value == null || String(value).trim() === '') return undefined;
+  const key = String(value);
+  if (!TRAVEL_PACES[key]) throw new Error('El ritmo del viaje es inválido.');
+  return key;
+}
+
+/** Estado de la historia; los viajes legacy sin el campo se derivan de baseStoryId. */
+export function storyStatusFor(trip) {
+  if (Object.values(STORY_STATUSES).includes(trip?.storyStatus)) {
+    return trip.storyStatus;
+  }
+  return trip?.baseStoryId ? STORY_STATUSES.ready : STORY_STATUSES.requested;
+}
+
+// Asignación server-internal (bootstrap): solo historias del registro estático.
+// Las historias runtime se asignan exclusivamente desde el endpoint de admin.
 function normalizeBaseStoryId(value, tripShape) {
   if (value == null || String(value).trim() === '') return null;
   const baseStoryId = String(value).trim();
-  if (!isRegisteredBaseStory(baseStoryId)) {
+  if (!isStaticBaseStory(baseStoryId)) {
     throw new Error(`La historia "${baseStoryId}" no existe en el catálogo publicado.`);
   }
-  if (!isBaseStoryCompatibleWithTrip(baseStoryId, tripShape)) {
+  if (!isStaticBaseStoryCompatibleWithTrip(baseStoryId, tripShape)) {
     throw new Error(`La historia "${baseStoryId}" no es compatible con el destino y las fechas del viaje.`);
   }
   return baseStoryId;
@@ -246,6 +340,9 @@ export function normalizeTripInput(input = {}) {
   const travelStyle = normalizeTravelStyle(input.travelStyle);
   const travelBudgetStyle = normalizeTravelBudgetStyle(input.travelBudgetStyle);
   const travelBudget = normalizeTravelBudget(travelBudgetStyle, input.travelBudget);
+  const travelerNames = normalizeTravelerNames(input.travelerNames);
+  const specialOccasion = normalizeSpecialOccasion(input.specialOccasion, { startDateTime, endDateTime });
+  const travelPace = normalizeTravelPace(input.travelPace);
 
   return {
     title,
@@ -262,15 +359,21 @@ export function normalizeTripInput(input = {}) {
     ...(accommodation ? { accommodation } : {}),
     ...(travelContext ? { travelContext } : {}),
     ...(travelBudget ? { travelBudget } : {}),
+    ...(travelerNames ? { travelerNames } : {}),
+    ...(specialOccasion ? { specialOccasion } : {}),
+    ...(travelPace ? { travelPace } : {}),
   };
 }
 
 export function createTripDocument(input, userId, { now = new Date().toISOString() } = {}) {
   const normalized = normalizeTripInput(input);
   const ownerId = toObjectId(userId, 'userId');
+  const storyStatus = normalized.baseStoryId ? STORY_STATUSES.ready : STORY_STATUSES.requested;
 
   return {
     ...normalized,
+    storyStatus,
+    ...(storyStatus === STORY_STATUSES.ready ? { storyReadyAt: now } : { storyRequestedAt: now }),
     ownerId,
     members: [{ userId: ownerId, role: 'owner', joinedAt: now }],
     status: TRIP_STATUSES.active,
@@ -279,7 +382,33 @@ export function createTripDocument(input, userId, { now = new Date().toISOString
   };
 }
 
-export function normalizeTripPatch(input = {}, { currentTrip = {} } = {}) {
+// Campos opcionales que la edición puede quitar: `null`/vacío ⇒ `$unset`.
+const CLEARABLE_PATCH_FIELDS = Object.freeze([
+  'travelerNames',
+  'specialOccasion',
+  'travelPace',
+  'travelContext',
+  'accommodation',
+]);
+
+function sameDestination(a, b) {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  return String(a.cityId ?? '') === String(b.cityId ?? '') && String(a.countryCode ?? '').toUpperCase() === String(b.countryCode ?? '').toUpperCase();
+}
+
+/**
+ * Edición de un viaje por su owner. Editables: título, fechas, cantidad de
+ * personas (nunca menos que los miembros actuales), nombres, ocasión especial,
+ * ritmo, contexto y alojamiento. El destino NO se edita (otro destino es otro
+ * viaje) y `baseStoryId`/`storyStatus` jamás vienen del viajero.
+ *
+ * Si cambian las fechas de un viaje con historia publicada, la historia queda
+ * `needs-update`: sigue legible y el equipo editorial la ajusta.
+ *
+ * Los campos opcionales enviados como `null` (o vacíos) se devuelven como `null`
+ * para que `tripPatchUpdate` los convierta en `$unset`.
+ */
+export function normalizeTripPatch(input = {}, { currentTrip = {}, now = new Date().toISOString() } = {}) {
   const patch = {};
 
   if ('title' in input) {
@@ -290,17 +419,63 @@ export function normalizeTripPatch(input = {}, { currentTrip = {} } = {}) {
     patch.title = title;
   }
 
-  if ('destination' in input) {
-    patch.destination = normalizeDestination(input.destination);
-    if (!('baseStoryId' in input)) patch.baseStoryId = null;
+  // `baseStoryId` NO es editable por viajeros: solo el server (bootstrap) y el
+  // endpoint de admin lo asignan. Si llega en el body se ignora en silencio.
+  // El destino tampoco: un destino nuevo es un viaje nuevo. Reenviar el mismo
+  // destino (formularios que mandan todo) se tolera y se ignora.
+  if ('destination' in input && !sameDestination(input.destination, currentTrip.destination)) {
+    throw new Error('El destino no se puede cambiar. Si el viaje es a otro lugar, creen un viaje nuevo.');
   }
 
-  if ('baseStoryId' in input) {
-    patch.baseStoryId = normalizeBaseStoryId(input.baseStoryId, {
-      destination: patch.destination ?? currentTrip.destination,
-      startDateTime: currentTrip.startDateTime,
-      endDateTime: currentTrip.endDateTime,
-    });
+  const datesTouched = 'startDateTime' in input || 'endDateTime' in input;
+  const startDateTime = 'startDateTime' in input ? normalizeDateTime(input.startDateTime, 'llegada') : currentTrip.startDateTime;
+  const endDateTime = 'endDateTime' in input ? normalizeDateTime(input.endDateTime, 'regreso') : currentTrip.endDateTime;
+  if (datesTouched) {
+    if (!startDateTime || !endDateTime) throw new Error('El viaje necesita fecha de llegada y de regreso.');
+    if (endDateTime <= startDateTime) throw new Error('La vuelta debe ser después de la llegada.');
+    if (startDateTime !== currentTrip.startDateTime) patch.startDateTime = startDateTime;
+    if (endDateTime !== currentTrip.endDateTime) patch.endDateTime = endDateTime;
+  }
+  const datesChanged = 'startDateTime' in patch || 'endDateTime' in patch;
+
+  if ('expectedTravelers' in input) {
+    const expectedTravelers = normalizeExpectedTravelers(input.expectedTravelers);
+    const membersCount = currentTrip.members?.length ?? 1;
+    if (expectedTravelers < membersCount) {
+      throw new Error(`Ya son ${membersCount} en este viaje: la cantidad de personas no puede ser menor.`);
+    }
+    patch.expectedTravelers = expectedTravelers;
+  }
+
+  if ('travelerNames' in input) {
+    patch.travelerNames = normalizeTravelerNames(input.travelerNames) ?? null;
+  }
+
+  if ('specialOccasion' in input) {
+    patch.specialOccasion = normalizeSpecialOccasion(input.specialOccasion, { startDateTime: startDateTime ?? '', endDateTime: endDateTime ?? '' }) ?? null;
+  } else if (datesChanged && currentTrip.specialOccasion?.date) {
+    const date = currentTrip.specialOccasion.date;
+    if (date < startDateTime.slice(0, 10) || date > endDateTime.slice(0, 10)) {
+      throw new Error('La fecha especial quedó fuera de las nuevas fechas. Ajústenla o quítenla antes de guardar.');
+    }
+  }
+
+  if ('travelPace' in input) {
+    patch.travelPace = normalizeTravelPace(input.travelPace) ?? null;
+  }
+
+  if ('travelContext' in input) {
+    patch.travelContext = normalizeTravelContext(input.travelContext) ?? null;
+  }
+
+  if ('accommodation' in input) {
+    patch.accommodation = normalizeAccommodation(input.accommodation) ?? null;
+  }
+
+  // La historia publicada sigue legible; solo se marca para que el equipo la ajuste.
+  if (datesChanged && storyStatusFor(currentTrip) === STORY_STATUSES.ready) {
+    patch.storyStatus = STORY_STATUSES.needsUpdate;
+    patch.storyNeedsUpdateAt = now;
   }
 
   if ('status' in input) {
@@ -311,6 +486,17 @@ export function normalizeTripPatch(input = {}, { currentTrip = {} } = {}) {
   }
 
   return patch;
+}
+
+/** Traduce el patch normalizado a la actualización de Mongo (`null` ⇒ `$unset`). */
+export function tripPatchUpdate(patch, { now = new Date().toISOString() } = {}) {
+  const $set = { updatedAt: now };
+  const $unset = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null && CLEARABLE_PATCH_FIELDS.includes(key)) $unset[key] = '';
+    else $set[key] = value;
+  }
+  return Object.keys($unset).length ? { $set, $unset } : { $set };
 }
 
 export function roleForUser(trip, userId) {
@@ -369,6 +555,7 @@ export function publicTripSummary(trip, userId) {
     title: trip.title,
     destination: trip.destination,
     baseStoryId: trip.baseStoryId,
+    storyStatus: storyStatusFor(trip),
     status: trip.status,
     role: roleForUser(trip, userId),
     updatedAt: trip.updatedAt,
@@ -384,6 +571,9 @@ export function publicTripSummary(trip, userId) {
   if (trip.travelStyle) summary.travelStyle = trip.travelStyle;
   if (trip.travelBudgetStyle) summary.travelBudgetStyle = trip.travelBudgetStyle;
   if (trip.travelBudget) summary.travelBudget = trip.travelBudget;
+  if (trip.travelerNames?.length) summary.travelerNames = trip.travelerNames;
+  if (trip.specialOccasion) summary.specialOccasion = trip.specialOccasion;
+  if (trip.travelPace) summary.travelPace = trip.travelPace;
 
   return summary;
 }

@@ -1,9 +1,9 @@
 /* El Día Vivido: capa de composición editorial. No altera stores, rutas ni motor. */
 :root {
-  --didone: "Bodoni 72", Didot, "Bodoni MT", Georgia, serif;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --plaque: Copperplate, "Copperplate Gothic Light", "Times New Roman", serif;
-  --hand: "Segoe Script", "Snell Roundhand", "Bradley Hand", cursive;
+  --didone: "Bodoni 72", Didot, "Bodoni Moda Variable", "Bodoni MT", Georgia, serif;
+  --serif: "Iowan Old Style", "Source Serif 4 Variable", "Palatino Linotype", Palatino, Georgia, serif;
+  --plaque: Copperplate, Cinzel, "Copperplate Gothic Light", "Times New Roman", serif;
+  --hand: "Segoe Script", "Snell Roundhand", "Bradley Hand", "Dancing Script Variable", cursive;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* La identidad del Día Vivido es la NOCHE AZUL: contemporánea, no sepia antigua.
@@ -35,7 +35,7 @@
   --mat: #1d2130;
   --ink: #ece9e0;
   --ink-soft: #b0b5c2;
-  --ink-faint: #6c7280;
+  --ink-faint: #8a91a0;
   --brass: #c6a25a;
   --filete: #c6a25a;
   --cobalt: #8ba6cf;
@@ -48,7 +48,7 @@
   --mat: #f5f6f9;
   --ink: #1b2334;
   --ink-soft: #4a5566;
-  --ink-faint: #868d9c;
+  --ink-faint: #5b6272;
   --brass: #9c7c3d;
   --filete: #9c7c3d;
   --cobalt: #2c4a7a;
@@ -1526,6 +1526,19 @@ button.memory-lamina {
 
 .page-chapter-sealed .day-masthead {
   min-height: calc(100dvh - 7rem);
+}
+
+/* Historias sin foto de portada (p. ej. recién generadas): la portadilla ocupa
+   la pantalla igual, pero centrada, para que se lea como una página de libro
+   y no como un hueco donde faltó la imagen. */
+.page-chapter-sealed .day-masthead:not(:has(.reference-lamina)) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.page-chapter-sealed .day-masthead:not(:has(.reference-lamina)) > .chapter-topbar {
+  margin-bottom: auto;
 }
 
 .sealed-line {

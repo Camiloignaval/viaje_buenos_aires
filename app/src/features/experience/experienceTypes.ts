@@ -40,17 +40,33 @@ export interface ExperienceActions {
     category: string;
     completed: boolean;
   }): void;
-  openLockedChapter(chapterId: string, unlockLabel: string): void;
+  /** `waitingForPrevious`: la fecha ya llegó; solo falta cerrar el capítulo anterior. */
+  openLockedChapter(chapterId: string, unlockLabel: string, waitingForPrevious?: boolean): void;
   closeLockedChapter(): void;
+  /**
+   * Abre un capítulo no bloqueado para leerlo (releer un día vivido; en modo
+   * libro, cualquier capítulo con fecha alcanzada o el epílogo). No toca el progreso.
+   */
+  openChapter?(chapterId: string): void;
+  /** Vuelve a la página que corresponde por la historia (en modo libro, la portada del libro). */
+  closeChapter?(): void;
   replayIntro(): void;
-  createMemory(chapterId: string, activityId: string | null, note: string): void;
+  /**
+   * Guarda un recuerdo. Resuelve `false` si no quedó guardado en el teléfono:
+   * el borrador (texto y fotos) se conserva para reintentar.
+   */
+  createMemory(chapterId: string, activityId: string | null, note: string): Promise<boolean> | void;
   selectPlace(chapterId: string, activityId: string | null, place: string): void;
   selectEpiloguePhoto(chapterId: string, activityId: string | null, photoId: string): void;
   addStagedPhotos(chapterId: string, activityId: string | null, files: FileList): void;
   removeStagedPhoto(chapterId: string, activityId: string | null, tempId: string): void;
   setPrimaryPhoto(chapterId: string, activityId: string | null, tempId: string): void;
   favoriteMemory(memoryId: string): void;
-  archiveMemory(memoryId: string): void;
+  /**
+   * Borra el recuerdo de verdad, para todos los miembros (lápida sincronizada,
+   * fotos borradas del teléfono y de Cloudinary). No se puede deshacer (Art. 11).
+   */
+  deleteMemory(memoryId: string): void;
   editMemoryNote(memoryId: string, note: string): void;
   addPhotosToMemory(memoryId: string, files: FileList): void;
   removeMemoryPhoto(memoryId: string, photoId: string): void;
@@ -74,6 +90,10 @@ export interface ExperienceContextValue {
   view: StoryView;
   /** Estados de progreso por id (incluye claves sintéticas como `${chapterId}::arrival`). */
   chapterStatuses: ChapterStatuses;
+  /** Capítulo abierto desde el índice cuando no es el que toca por la historia. */
+  readingChapterId?: string | null;
+  /** Zona IANA efectiva de la narrativa (la del Trip conectado si existe). */
+  tripTimezone?: string;
   now: Date;
   interactive: boolean;
   theme: Theme;

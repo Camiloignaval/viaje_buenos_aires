@@ -16,6 +16,23 @@ export const STATUS_LABEL: Partial<Record<ChapterStatusValue, string>> = {
   [ChapterStatus.COMPLETED]: "Vivido",
 };
 
+// Un capítulo abierto cuya fecha ya pasó (se vuelve a la historia días o meses
+// después) no es "Hoy": decirlo rompe la verdad del tiempo (Art. 4 y 5).
+export const PAST_OPEN_LABEL = "Nos espera";
+
+// Tras el viaje (modo libro) un capítulo sin cerrar no es una tarea pendiente.
+export const BOOK_OPEN_LABEL = "Abierto";
+
+export function openChapterLabel(
+  status: ChapterStatusValue,
+  isToday: boolean,
+): string | undefined {
+  if (status === ChapterStatus.AVAILABLE || status === ChapterStatus.STARTED) {
+    return isToday ? "Hoy" : PAST_OPEN_LABEL;
+  }
+  return STATUS_LABEL[status];
+}
+
 export const CHAPTER_INDEX_MARKER: Record<ChapterStatusValue, string> = {
   [ChapterStatus.AVAILABLE]: "•",
   [ChapterStatus.STARTED]: "•",

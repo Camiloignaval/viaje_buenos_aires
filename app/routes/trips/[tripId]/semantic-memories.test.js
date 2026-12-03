@@ -182,3 +182,17 @@ test('GET rechaza query inexacta y membership ajena; fallos de storage quedan sa
     assert.doesNotMatch(JSON.stringify(res.body), /PRIVATE_STORAGE_ERROR/);
   }
 });
+
+test('semantic memories responde 400 (no 500 crudo) si la autorización rechaza un tripId no-ObjectId', async () => {
+  const { ValidationError } = await import('../../../lib/platformErrors.js');
+  const invalidId = setup({ requireTripMember: async () => { throw new ValidationError('tripId inválido.'); } });
+  const invalidResponse = response();
+  await invalidId.handler({ method: 'GET', query: { tripId: 'trip-1', storyId: 'story-1' } }, invalidResponse);
+  assert.equal(invalidResponse.statusCode, 400);
+
+  const broken = setup({ requireTripMember: async () => { throw new Error('MongoServerError secreto'); } });
+  const brokenResponse = response();
+  await broken.handler({ method: 'GET', query: { tripId: 'trip-1', storyId: 'story-1' } }, brokenResponse);
+  assert.equal(brokenResponse.statusCode, 503);
+  assert.doesNotMatch(JSON.stringify(brokenResponse.body), /secreto/);
+});

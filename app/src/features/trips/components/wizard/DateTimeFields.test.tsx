@@ -103,10 +103,10 @@ describe("DateTimeFields editorial", () => {
     render(<DateTimeFields {...BASE_PROPS} value="2026-07-18T09:30" onChange={() => {}} />);
     const trigger = screen.getByRole("button", { name: "Cambiar fecha →" });
     await user.click(trigger);
-    expect(screen.getByRole("dialog", { name: "Elegí la fecha" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Elige la fecha" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("gridcell", { name: "Sábado, 18 de julio de 2026" })).toHaveFocus());
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog", { name: "Elegí la fecha" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Elige la fecha" })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
   });
 
@@ -155,7 +155,7 @@ describe("DateTimeFields editorial", () => {
 
   it("una fecha local inválida no rompe ni se muestra como válida", () => {
     render(<DateTimeFields {...BASE_PROPS} value="2026-02-31T28:75" onChange={() => {}} />);
-    expect(screen.getByText("Elegí una fecha")).toBeInTheDocument();
-    expect(screen.getByText("Elegí una hora")).toBeInTheDocument();
+    expect(screen.getByText("Elige una fecha")).toBeInTheDocument();
+    expect(screen.getByText("Elige una hora")).toBeInTheDocument();
   });
 });

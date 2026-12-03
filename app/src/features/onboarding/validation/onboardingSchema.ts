@@ -6,7 +6,7 @@ export const onboardingSchema = z.object({
   displayName: z
     .string()
     .trim()
-    .min(1, "Decinos cómo te llamamos.")
+    .min(1, "Dinos cómo te llamamos.")
     .max(80, "El nombre no puede superar los 80 caracteres."),
   residenceCountryCode: z
     .string()

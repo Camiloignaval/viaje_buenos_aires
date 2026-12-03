@@ -37,9 +37,11 @@ function contextGate(context: ConnectedTripState): ContentStatusValue | null {
 // resuelto. Reemplaza a storyContentStore.js.
 export function useStoryContent(context: ConnectedTripState): StoryContentState {
   const baseStoryId = context.trip?.baseStoryId ?? null;
+  // La historia se pide por la ruta del viaje: el servidor exige ser miembro.
+  const storyTripId = context.status === TripContextStatus.SUCCESS ? context.tripId : null;
   const query = useQuery({
-    queryKey: ["connected", "story", baseStoryId],
-    queryFn: () => getStory(baseStoryId as string),
+    queryKey: ["connected", "story", baseStoryId, storyTripId],
+    queryFn: () => getStory(baseStoryId as string, storyTripId),
     enabled: context.status === TripContextStatus.SUCCESS && Boolean(baseStoryId),
     retry: false,
   });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { demoStoryPackage } from "../data/demoStory";
@@ -22,7 +22,7 @@ vi.mock("@/features/album/data/memoryStore", () => ({
   loadMemories,
   createNoteMemory: vi.fn(),
   toggleFavorite: vi.fn(),
-  archiveMemory: vi.fn(),
+  deleteMemory: vi.fn(),
 }));
 vi.mock("@/features/album/data/photoStore", () => ({ savePhotoBlob: vi.fn() }));
 vi.mock("@/features/sync/syncClient", () => ({
@@ -37,6 +37,16 @@ vi.mock("@/lib/prefersReducedMotion", () => ({ prefersReducedMotion: () => true 
 import { useExperience } from "./useExperience";
 
 const PACKAGE_STORY_ID = demoStoryPackage.storyId; // "story-ba-2026"
+
+// El test de intro describe el estado pre-viaje: se fija el reloj antes de
+// Buenos Aires 2026 para no depender de la fecha real. Solo se falsea Date.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-07-10T12:00:00-04:00"));
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -54,7 +64,7 @@ describe("useExperience — scope de persistencia (Decisión D3)", () => {
     renderHook(() => useExperience(demoStoryPackage, "trip-abc-123"), { wrapper: MemoryRouter });
 
     expect(loadProgress).toHaveBeenCalledWith("trip-abc-123");
-    expect(syncNow).toHaveBeenCalledWith("trip-abc-123", expect.any(Function));
+    expect(syncNow).toHaveBeenCalledWith("trip-abc-123", expect.any(Function), { respectBackoff: true });
     expect(saveSyncToken).toHaveBeenCalledWith("trip-abc-123", "token-abc");
 
     // Blindaje: NUNCA cae al storyId interno del package cuando hay scope.

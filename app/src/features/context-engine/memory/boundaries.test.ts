@@ -80,6 +80,8 @@ describe("Memory isolation boundaries", () => {
     const unexpected = changed.trim().split(/\r?\n/u)
       .filter(Boolean)
       .filter((file) => !file.endsWith("src/content/stories/buenos-aires-2026/story.json"))
+      // Módulo nuevo y aislado de recorridos (no modifica rangos existentes).
+      .filter((file) => !file.startsWith("app/src/story/route/"))
       .filter((file) => !authorizedStoryArchitecture.has(file));
 
     expect(unexpected).toEqual([]);

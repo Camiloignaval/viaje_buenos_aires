@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { ComboboxField } from "@/components/inputs/ComboboxField";
 import { useDebouncedValue } from "@/components/inputs/useDebouncedValue";
 import { useCitySearch } from "../hooks/useCitySearch";
+import { formatPlaceLabel } from "../lib/placeLabel";
 import type { CityOption } from "../types";
+
+const CITY_SEARCH_ERROR = "No pudimos buscar ciudades en este momento.";
 
 interface Props {
   label: string;
@@ -39,28 +42,43 @@ export function CityCombobox({ label, countryCode, value, onChange, autoFocus }:
         ? "Escribe al menos 2 letras."
         : "No encontramos una ciudad con ese nombre.";
 
+  // Si el buscador de ciudades no responde, el aviso queda visible fuera del
+  // listbox (que se cierra al perder el foco) con un "Reintentar" que repite
+  // la MISMA búsqueda. El destino sigue exigiendo una ciudad del catálogo.
+  const showRetry = canSearch && !isSettling && search.isError && !search.isFetching;
+
   return (
-    <ComboboxField<CityOption>
-      label={label}
-      placeholder={countryCode ? "Busca tu ciudad…" : "Elige primero un país"}
-      inputValue={query}
-      onInputValueChange={(nextQuery) => {
-        setQuery(nextQuery);
-        if (value && nextQuery.trim() !== value.name) onChange(null);
-      }}
-      options={options}
-      isLoading={canSearch && (isSettling || search.isFetching)}
-      errorMessage={search.isError ? "No pudimos buscar ahora. Inténtalo nuevamente." : undefined}
-      emptyMessage={emptyMessage}
-      disabled={!countryCode}
-      autoFocus={autoFocus}
-      getOptionKey={(city) => city.id}
-      getOptionLabel={(city) => city.name}
-      renderOption={(city) => `${city.name}${city.adminName ? `, ${city.adminName}` : ""}`}
-      onSelect={(city) => {
-        setQuery(city.name);
-        onChange(city);
-      }}
-    />
+    <>
+      <ComboboxField<CityOption>
+        label={label}
+        placeholder={countryCode ? "Busca tu ciudad…" : "Elige primero un país"}
+        inputValue={query}
+        onInputValueChange={(nextQuery) => {
+          setQuery(nextQuery);
+          if (value && nextQuery.trim() !== value.name) onChange(null);
+        }}
+        options={options}
+        isLoading={canSearch && (isSettling || search.isFetching)}
+        errorMessage={search.isError ? CITY_SEARCH_ERROR : undefined}
+        emptyMessage={emptyMessage}
+        disabled={!countryCode}
+        autoFocus={autoFocus}
+        getOptionKey={(city) => city.id}
+        getOptionLabel={(city) => city.name}
+        renderOption={(city) => formatPlaceLabel(city.name, city.adminName)}
+        onSelect={(city) => {
+          setQuery(city.name);
+          onChange(city);
+        }}
+      />
+      {showRetry && (
+        <div className="city-search-retry" role="alert">
+          <p className="trips-error">{CITY_SEARCH_ERROR}</p>
+          <button type="button" className="trip-form-cancel" onClick={() => void search.refetch()}>
+            Reintentar
+          </button>
+        </div>
+      )}
+    </>
   );
 }
