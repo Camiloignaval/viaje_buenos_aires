@@ -139,9 +139,30 @@ describe("TripHomePage (Portada del viaje)", () => {
     renderPortada();
 
     expect(await screen.findByRole("heading", { name: "Buenos Aires en familia" })).toBeInTheDocument();
-    expect(screen.getByText(/tu historia todavía no está lista/i)).toBeInTheDocument();
+    expect(screen.getByText(/estamos preparando su historia/i)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Entrar al viaje" })).not.toBeInTheDocument();
     expect(getStory).not.toHaveBeenCalled();
+  });
+
+  it("REQUESTED: avisa con calma que la historia se está preparando y llegará por correo", async () => {
+    getTrip.mockResolvedValue({ trip: trip({ baseStoryId: null, storyStatus: "requested" }) });
+
+    renderPortada();
+
+    expect(
+      await screen.findByText("Estamos preparando su historia. Les avisaremos por correo cuando esté lista."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Entrar al viaje" })).not.toBeInTheDocument();
+  });
+
+  it("READY sin paquete disponible conserva el mensaje neutro (no promete un correo)", async () => {
+    getTrip.mockResolvedValue({ trip: trip({ baseStoryId: "historia-fantasma", storyStatus: "ready" }) });
+    getStory.mockRejectedValue(new PlatformApiError("no existe", 404, "/api/stories/historia-fantasma"));
+
+    renderPortada();
+
+    expect(await screen.findByText(/tu historia todavía no está lista/i)).toBeInTheDocument();
+    expect(screen.queryByText(/estamos preparando su historia/i)).not.toBeInTheDocument();
   });
 
   it("NOT-FOUND: viaje inexistente/no accesible → estado honesto not-found", async () => {

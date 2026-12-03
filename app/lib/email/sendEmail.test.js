@@ -66,6 +66,36 @@ test('sendEmail usa remitente, replyTo, tags e idempotency key configurados', as
   assert.equal(payload.replyTo, 'adminalaia@gmail.com');
   assert.deepEqual(payload.tags, [{ name: 'kind', value: 'test' }]);
   assert.equal(payload.headers['Idempotency-Key'], 'email:test');
+  assert.equal('attachments' in payload, false);
+
+  for (const [key, value] of Object.entries(previous)) {
+    if (value == null) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+
+test('sendEmail reenvía adjuntos a Resend cuando se pasan', async () => {
+  const previous = {
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    EMAIL_FROM: process.env.EMAIL_FROM,
+    ENABLE_TRANSACTIONAL_EMAILS: process.env.ENABLE_TRANSACTIONAL_EMAILS,
+  };
+  process.env.RESEND_API_KEY = 'test_resend_key';
+  process.env.EMAIL_FROM = 'Alaia <noreply@alaia.cl>';
+  process.env.ENABLE_TRANSACTIONAL_EMAILS = 'true';
+
+  let payload;
+  const attachments = [{ filename: 'trip-1.json', content: Buffer.from('{}') }];
+  const result = await sendEmail({
+    to: 'admin@example.com',
+    subject: 'Adjunto',
+    template: WelcomeEmail,
+    attachments,
+    resendClient: { emails: { send: async (input) => ((payload = input), { data: { id: 'x' }, error: null }) } },
+  });
+
+  assert.equal(result.success, true);
+  assert.deepEqual(payload.attachments, attachments);
 
   for (const [key, value] of Object.entries(previous)) {
     if (value == null) delete process.env[key];

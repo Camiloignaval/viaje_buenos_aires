@@ -13,6 +13,7 @@ export async function sendEmail({
   replyTo,
   tags = [],
   idempotencyKey,
+  attachments = [],
   resendClient,
 } = {}) {
   if (!to || !subject || !template) {
@@ -39,6 +40,8 @@ export async function sendEmail({
       text,
       ...(replyTo || getDefaultReplyTo() ? { replyTo: replyTo ?? getDefaultReplyTo() } : {}),
       ...(Array.isArray(tags) && tags.length > 0 ? { tags } : {}),
+      // Resend acepta [{ filename, content }] con content Buffer o base64.
+      ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {}),
       ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
     };
 

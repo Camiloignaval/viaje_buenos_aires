@@ -26,12 +26,16 @@ export function TripReadyEmail({ name = '', destination, startDate, endDate, tri
 
   return h(
     AlaiaLayout,
-    { previewText: `Tu viaje a ${destination} ya está listo`, appUrl },
+    { previewText: `Tu historia en ${destination} ya está lista`, appUrl },
     h(
       EmailCard,
       null,
-      h(SectionTitle, null, 'Tu viaje ya está listo'),
-      h('p', { style: styles.text }, `Hola${name ? ` ${name}` : ''}, terminamos de armar tu experiencia en Alaia.`),
+      h(SectionTitle, null, 'Tu historia ya está lista'),
+      h(
+        'p',
+        { style: styles.text },
+        `Hola${name ? ` ${name}` : ''}, la historia de este viaje ya te espera en Alaia. Ábrela cuando quieras, sin apuro.`,
+      ),
       h(Divider),
       h('p', { style: { margin: 0, fontSize: '20px', fontWeight: 600, color: theme.colors.textPrimary } }, destination),
       dateRange ? h('p', { style: { ...styles.textMuted, margin: '4px 0 0' } }, dateRange) : null,

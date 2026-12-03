@@ -11,6 +11,7 @@ import {
   publicTripDetail,
   publicTripSummary,
   roleForUser,
+  storyStatusFor,
 } from './platformTrips.js';
 
 const BA_ID = 'ba-2026';
@@ -261,8 +262,80 @@ test('normalizeTripPatch conserva Story en cambios neutros y la limpia al cambia
   assert.deepEqual(normalizeTripPatch({ destination: PARIS_DESTINATION }, { currentTrip }), {
     destination: { ...PARIS_DESTINATION, countryCode: 'FR' },
     baseStoryId: null,
+    storyStatus: 'requested',
   });
   assert.throws(() => normalizeTripPatch({ status: 'deleted' }), /Status de viaje inválido/);
+});
+
+test('normalizeTripPatch ignora baseStoryId: un viajero nunca puede asignarse una historia', () => {
+  const currentTrip = { ...validInput(), destination: BA_DESTINATION, baseStoryId: null };
+  assert.deepEqual(normalizeTripPatch({ baseStoryId: BA_ID }, { currentTrip }), {});
+  assert.deepEqual(normalizeTripPatch({ baseStoryId: 'trip-ajeno', title: 'X' }, { currentTrip }), { title: 'X' });
+  assert.deepEqual(normalizeTripPatch({ storyStatus: 'ready' }, { currentTrip }), {});
+});
+
+test('createTripDocument marca la historia como solicitada (o lista si es asignación interna)', () => {
+  const requested = createTripDocument(validInput(), new ObjectId(), { now: '2026-12-02T10:00:00.000Z' });
+  assert.equal(requested.storyStatus, 'requested');
+  assert.equal(requested.storyRequestedAt, '2026-12-02T10:00:00.000Z');
+  assert.equal('storyReadyAt' in requested, false);
+
+  const ready = createTripDocument(validInput({ baseStoryId: BA_ID }), new ObjectId(), { now: '2026-12-02T10:00:00.000Z' });
+  assert.equal(ready.storyStatus, 'ready');
+  assert.equal(ready.storyReadyAt, '2026-12-02T10:00:00.000Z');
+});
+
+test('storyStatusFor deriva el estado en viajes legacy sin el campo', () => {
+  assert.equal(storyStatusFor({ baseStoryId: 'ba-2026' }), 'ready');
+  assert.equal(storyStatusFor({ baseStoryId: null }), 'requested');
+  assert.equal(storyStatusFor({}), 'requested');
+  assert.equal(storyStatusFor({ baseStoryId: null, storyStatus: 'ready' }), 'ready');
+});
+
+test('normalizeTripInput acepta travelReason anniversary y other', () => {
+  assert.equal(normalizeTripInput(validInput({ travelReason: 'anniversary' })).travelReason, 'anniversary');
+  assert.equal(normalizeTripInput(validInput({ travelReason: 'other' })).travelReason, 'other');
+});
+
+test('normalizeTripInput normaliza travelerNames (opcional, ≤8, ≤40 caracteres)', () => {
+  assert.equal('travelerNames' in normalizeTripInput(validInput()), false);
+  assert.equal('travelerNames' in normalizeTripInput(validInput({ travelerNames: ['  ', ''] })), false);
+  assert.deepEqual(normalizeTripInput(validInput({ travelerNames: [' Kari ', 'Camilo'] })).travelerNames, ['Kari', 'Camilo']);
+  assert.throws(() => normalizeTripInput(validInput({ travelerNames: 'Kari' })), /nombres/);
+  assert.throws(() => normalizeTripInput(validInput({ travelerNames: Array.from({ length: 9 }, (_, i) => `P${i}`) })), /como máximo 8/);
+  assert.throws(() => normalizeTripInput(validInput({ travelerNames: ['x'.repeat(41)] })), /40 caracteres/);
+});
+
+test('normalizeTripInput normaliza specialOccasion con fecha dentro del viaje', () => {
+  assert.equal('specialOccasion' in normalizeTripInput(validInput()), false);
+  assert.deepEqual(
+    normalizeTripInput(validInput({ specialOccasion: { kind: 'birthday', date: '2026-07-20', note: '  Sus 30  ' } })).specialOccasion,
+    { kind: 'birthday', date: '2026-07-20', note: 'Sus 30' },
+  );
+  assert.deepEqual(normalizeTripInput(validInput({ specialOccasion: { kind: 'proposal', date: '' } })).specialOccasion, { kind: 'proposal' });
+  assert.throws(() => normalizeTripInput(validInput({ specialOccasion: { kind: 'boda' } })), /ocasión especial es inválida/);
+  assert.throws(() => normalizeTripInput(validInput({ specialOccasion: { kind: 'birthday', date: '2026-07-25' } })), /dentro del viaje/);
+  assert.throws(() => normalizeTripInput(validInput({ specialOccasion: { kind: 'birthday', date: '2026-02-30' } })), /fecha de la ocasión/);
+  assert.throws(() => normalizeTripInput(validInput({ specialOccasion: { kind: 'other', note: 'x'.repeat(141) } })), /140/);
+});
+
+test('normalizeTripInput normaliza travelPace opcional', () => {
+  assert.equal('travelPace' in normalizeTripInput(validInput()), false);
+  assert.equal(normalizeTripInput(validInput({ travelPace: 'slow' })).travelPace, 'slow');
+  assert.throws(() => normalizeTripInput(validInput({ travelPace: 'turbo' })), /ritmo/);
+});
+
+test('publicTripSummary expone los campos narrativos nuevos cuando existen', () => {
+  const userId = new ObjectId();
+  const trip = createTripDocument(
+    validInput({ travelerNames: ['Kari'], specialOccasion: { kind: 'anniversary' }, travelPace: 'balanced' }),
+    userId,
+  );
+  const summary = publicTripSummary({ ...trip, _id: new ObjectId() }, userId);
+  assert.deepEqual(summary.travelerNames, ['Kari']);
+  assert.deepEqual(summary.specialOccasion, { kind: 'anniversary' });
+  assert.equal(summary.travelPace, 'balanced');
+  assert.equal(summary.storyStatus, 'requested');
 });
 
 test('publicTripSummary y publicTripDetail exponen el modelo narrativo completo', () => {
@@ -293,6 +366,7 @@ test('publicTripSummary y publicTripDetail exponen el modelo narrativo completo'
     title: 'Buenos Aires',
     destination: BA_DESTINATION,
     baseStoryId: 'ba-2026',
+    storyStatus: 'ready',
     status: 'active',
     role: 'owner',
     updatedAt: '2026-07-09T12:00:00.000Z',
@@ -328,6 +402,7 @@ test('publicTripSummary conserva el shape legacy intacto (destination string, si
     title: 'Buenos Aires',
     destination: 'Buenos Aires',
     baseStoryId: 'ba-2026',
+    storyStatus: 'ready',
     status: 'active',
     role: 'owner',
     updatedAt: '2026-07-09T12:00:00.000Z',
