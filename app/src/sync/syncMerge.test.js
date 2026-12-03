@@ -88,6 +88,15 @@ test('cliente viejo que edita una copia sellada (dirty:false heredado) sobre la 
   assert.equal(mergeMemories(incoming, stored, { now: NOW })[0].note, 'b');
 });
 
+test('cliente viejo que edita un documento legacy sin sello: gana; una base vieja no', () => {
+  const stored = [{ id: 'm', note: 'a', updatedAt: '2027-01-10T09:00:00Z', serverUpdatedAt: null }];
+  const edited = [{ id: 'm', note: 'b', updatedAt: '2027-01-10T09:05:00Z', serverUpdatedAt: null, dirty: false }];
+  assert.equal(mergeMemories(edited, stored, { now: NOW })[0].note, 'b');
+
+  const stamped = [{ id: 'm', note: 'c', updatedAt: '2027-01-10T09:10:00Z', serverUpdatedAt: '2027-01-10T09:10:00.000Z' }];
+  assert.equal(mergeMemories(edited, stamped, { now: NOW })[0].note, 'c');
+});
+
 test('nextServerStamp es estrictamente creciente aunque el reloj del servidor repita', () => {
   assert.equal(nextServerStamp(NOW, '2027-01-10T11:00:00.000Z'), NOW);
   assert.equal(nextServerStamp(NOW, NOW), '2027-01-10T12:00:00.001Z');

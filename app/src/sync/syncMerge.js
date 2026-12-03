@@ -62,12 +62,13 @@ function lastUpdate(memory) {
 /**
  * Un cliente viejo que recibió una copia sellada y la editó conserva
  * `dirty: false` (la propaga con el spread) pero cambia `updatedAt`. Si su base
- * es la revisión actual del servidor, nadie escribió en el medio: es una
- * edición legítima y no puede revertir la de otro.
+ * es la revisión actual del servidor (incluido "sin sello": documento legacy
+ * que nadie reescribió desde el despliegue), nadie escribió en el medio: es
+ * una edición legítima y no puede revertir la de otro. Toda escritura aceptada
+ * sella, así que una base vieja nunca coincide.
  */
 function editedOnCurrentBase(memory, existing) {
-  return Boolean(existing.serverUpdatedAt)
-    && memory.serverUpdatedAt === existing.serverUpdatedAt
+  return (memory.serverUpdatedAt ?? null) === (existing.serverUpdatedAt ?? null)
     && lastUpdate(memory) !== lastUpdate(existing);
 }
 
