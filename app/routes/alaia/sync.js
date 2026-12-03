@@ -23,7 +23,7 @@ export default async function handler(req, res) {
 
   try {
     const { storyId, accessToken, chapterStatuses = {}, memories = [] } = req.body || {};
-    if (!storyId || !accessToken) {
+    if (typeof storyId !== 'string' || typeof accessToken !== 'string' || !storyId || !accessToken) {
       return res.status(400).json({ error: "Faltan 'storyId' y/o 'accessToken'." });
     }
 
@@ -48,6 +48,6 @@ export default async function handler(req, res) {
     return res.status(200).json({ chapterStatuses: mergedChapterStatuses, memories: mergedMemories });
   } catch (err) {
     console.error('api/alaia/sync error:', err);
-    return res.status(500).json({ error: 'Error de servidor', detail: err.message });
+    return res.status(500).json({ error: 'Error de servidor' });
   }
 }
