@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ObjectId } from 'mongodb';
 import { createTripDocument } from './platformTrips.js';
-import { STORY_PROMPT_TEMPLATE, buildStoryBrief, buildStoryPrompt, calendarDays } from './storyRequests.js';
+import { STORY_PROMPT_TEMPLATE, buildStoryBrief, buildStoryPrompt, calendarDays, nextCalendarDay } from './storyRequests.js';
 import { storyRequestSummary } from './email/senders/sendStoryRequestEmail.js';
 
 const ownerId = new ObjectId();
@@ -115,4 +115,36 @@ test('buildStoryPrompt fija identidad, fechas, un capítulo por día y la voz de
   // El texto del viajero no reinyecta placeholders.
   assert.match(prompt, /Nos gusta caminar sin apuro\. \{\{STORY_ID\}\}/);
   assert.doesNotMatch(prompt.replaceAll('{{STORY_ID}}', ''), /\{\{[A-Z_]+\}\}/);
+});
+
+test('buildStoryPrompt pide recorridos geográficos, coordenadas y horas fijas', () => {
+  const prompt = buildStoryPrompt(buildStoryBrief(lisbonTrip()));
+  assert.match(prompt, /# Cada día es un recorrido/);
+  assert.match(prompt, /agrupa las actividades por barrio/);
+  assert.match(prompt, /"coordinates": \{ "lat", "lng" \}/);
+  assert.match(prompt, /al menos 4 decimales/);
+  assert.match(prompt, /"neighborhood"/);
+  assert.match(prompt, /"fixedTime": true/);
+  assert.match(prompt, /"howToGetThere"/);
+  assert.match(prompt, /"metadata.accommodation"/);
+});
+
+test('buildStoryPrompt alinea el prompt con lo que el motor sabe mostrar', () => {
+  const prompt = buildStoryPrompt(buildStoryBrief(lisbonTrip()));
+  // Epílogo el día siguiente al regreso (2027-03-04 → 2027-03-05).
+  assert.match(prompt, /"date": "2027-03-05"/);
+  // Formas de prompt del epílogo que EpiloguePrompts reconoce.
+  assert.match(prompt, /"retrospectiveSource": "memory", "sourceCategory": "photo"/);
+  assert.match(prompt, /"retrospectiveSource": "place", "sourceCategory": "restaurants" \| "cafes"/);
+  // Categorías del checklist que Preparativos muestra.
+  assert.match(prompt, /"Documentos", "Equipaje", "Apps instaladas" o "Dinero"/);
+  assert.match(prompt, /"relatedChapterId"/);
+  assert.match(prompt, /"relatedPlaceId"/);
+});
+
+test('el brief legible incluye las coordenadas del alojamiento cuando existen', () => {
+  const trip = lisbonTrip({ accommodation: { type: 'hotel', name: 'Hotel do Chiado', latitude: 38.7148, longitude: -9.1405 } });
+  assert.match(buildStoryBrief(trip).markdown, /Hotel do Chiado · 38\.7148, -9\.1405/);
+  assert.equal(nextCalendarDay('2027-12-31'), '2028-01-01');
+  assert.equal(nextCalendarDay(''), '');
 });
