@@ -24,6 +24,13 @@ function storyObservation(dataUpdatedAt: number | undefined): string | null {
   return Number.isFinite(observedAt.getTime()) ? observedAt.toISOString() : null;
 }
 
+// El equipo editorial está preparando la historia (pedido registrado al crear el
+// viaje). Respuestas previas al campo se derivan igual que en el server.
+function storyIsBeingPrepared(trip: Trip): boolean {
+  const status = trip.storyStatus ?? (trip.baseStoryId ? "ready" : "requested");
+  return status === "requested";
+}
+
 function SettledTripHome(props: Readonly<{
   trip: Trip;
   user: User | null;
@@ -63,7 +70,9 @@ function SettledTripHome(props: Readonly<{
         />
         {!storyReady && (
           <p className="active-trip-home-preparations alaia-reveal alaia-reveal-4">
-            Tu historia todavía no está lista. Cuando esté disponible, vas a poder entrar desde aquí.
+            {storyIsBeingPrepared(trip)
+              ? "Estamos preparando su historia. Les avisaremos por correo cuando esté lista."
+              : "Tu historia todavía no está lista. Cuando esté disponible, vas a poder entrar desde aquí."}
           </p>
         )}
         <TripInvitePanel trip={trip} />
