@@ -66,15 +66,50 @@ test('publicTripSyncState devuelve Memorias compatibles con el cliente local sin
     'archived',
     'chapterId',
     'createdAt',
+    'deletedAt',
+    'deletedBy',
+    'dirty',
     'favorite',
     'id',
     'note',
+    'photoTombstones',
     'photos',
+    'serverUpdatedAt',
     'storyId',
     'updatedAt',
     'videos',
   ].sort());
   assert.equal(state.memories[0].id, 'm1');
+  assert.equal(state.memories[0].dirty, false);
+});
+
+test('mergeTripSyncState: orden de servidor con relojes desfasados y fotos huérfanas', () => {
+  const photo = 'https://res.cloudinary.com/demo/image/upload/v1/alaia/trips/t/m_1.jpg';
+  const kept = 'https://res.cloudinary.com/demo/image/upload/v1/alaia/trips/t/m_2.jpg';
+  const merged = mergeTripSyncState({
+    incomingMemories: [
+      // Reloj del teléfono atrasado un año, pero es una edición real (dirty).
+      { id: 'm1', note: 'nueva', photos: [kept], updatedAt: '2025-01-01T00:00:00.000Z', serverUpdatedAt: '2026-01-02T00:00:00.000Z', dirty: true,
+        photoTombstones: [{ photo, deletedAt: '2025-01-01T00:00:00.000Z', deletedBy: 'device' }] },
+    ],
+    remoteMemories: [
+      { legacyId: 'm1', note: 'vieja', photos: [photo, kept], updatedAt: '2026-01-02T00:00:00.000Z', serverUpdatedAt: '2026-01-02T00:00:00.000Z' },
+    ],
+    now: '2026-01-03T00:00:00.000Z',
+    actor: 'user-1',
+  });
+
+  assert.equal(merged.memories[0].note, 'nueva');
+  assert.equal(merged.memories[0].serverUpdatedAt, '2026-01-03T00:00:00.000Z');
+  assert.deepEqual(merged.changedIds, ['m1']);
+  assert.deepEqual(merged.removedPhotos, [photo]);
+});
+
+test('clientMemoryToDocument guarda lápidas sin contenido y nunca persiste dirty', () => {
+  const doc = clientMemoryToDocument({ id: 'm1', deletedAt: '2026-01-01T00:00:00.000Z', deletedBy: 'u1', dirty: true }, new ObjectId());
+  assert.equal(doc.deletedAt, '2026-01-01T00:00:00.000Z');
+  assert.equal(doc.deletedBy, 'u1');
+  assert.equal('dirty' in doc, false);
 });
 
 test('la partición semántica se reconoce por discriminador o prefijo reservado', () => {
