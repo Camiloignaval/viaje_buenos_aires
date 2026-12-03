@@ -432,7 +432,9 @@ function ActivityPageMarks({
         question=""
         hint={hint}
         staged={staged}
-        whisper="Aquí va a quedar la foto de este momento"
+        // "Cabe", no "va a quedar": un espacio que se ofrece, no una tarea
+        // pendiente (Art. 3 y 11). Misma voz que el cierre del día.
+        whisper="Si quieren, aquí cabe la foto de este momento"
       />
     </div>
   );

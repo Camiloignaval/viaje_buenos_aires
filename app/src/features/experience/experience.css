@@ -26,8 +26,8 @@
   --text-primary-rgb: 236, 233, 224;
   --text-secondary: #b0b5c2;
   --text-secondary-rgb: 176, 181, 194;
-  --text-muted: #6c7280;
-  --text-muted-rgb: 108, 114, 128;
+  --text-muted: #8a91a0;
+  --text-muted-rgb: 138, 145, 160;
   --text-inverse: #14161d;
 
   --border-soft: rgba(var(--gold-rgb), 0.1);
@@ -169,8 +169,8 @@
   --text-primary-rgb: 27, 35, 52;
   --text-secondary: #4a5566;
   --text-secondary-rgb: 74, 85, 102;
-  --text-muted: #868d9c;
-  --text-muted-rgb: 134, 141, 156;
+  --text-muted: #5b6272;
+  --text-muted-rgb: 91, 98, 114;
   --text-inverse: #eaecf1;
 
   --border-soft: rgba(var(--text-primary-rgb), 0.08);
@@ -2331,8 +2331,8 @@ body:has(.cover-index-stage.is-index-writing) {
   --text-primary-rgb: 236, 233, 224;
   --text-secondary: #b0b5c2;
   --text-secondary-rgb: 176, 181, 194;
-  --text-muted: #7f8798;
-  --text-muted-rgb: 127, 135, 152;
+  --text-muted: #8a91a0;
+  --text-muted-rgb: 138, 145, 160;
   --gold: #c6a25a;
   --gold-rgb: 198, 162, 90;
   --gold-soft: #b18a43;
