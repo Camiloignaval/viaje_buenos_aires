@@ -95,6 +95,12 @@ test("Buenos Aires · portada, recuerdo, álbum y epílogo conservan el relato r
   }, { scope: STORY_SCOPE, chapterIds: CHAPTER_TITLES.map((_, index) => `chapter-${index + 1}`) });
   await page.reload({ waitUntil: "domcontentloaded" });
   await dismissOpening(page);
+  // Modo libro: después del viaje se aterriza en la portada del libro (carta
+  // final) y el epílogo se abre desde el índice.
+  await expect(page.getByText("El viaje terminó. El libro queda abierto, para volver cuando quieran.")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole("button", { name: "Ver todos los capítulos" }).click();
+  await page.getByRole("button", { name: "Abrir Feliz cumpleaños" }).click();
   await expect(page.getByRole("heading", { name: "Feliz cumpleaños" })).toBeVisible();
   await expect(page.getByText("Reflexión final")).toBeVisible();
   await expect(page.getByRole("button", { name: "Escribir un recuerdo de este momento" }).first()).toBeVisible();

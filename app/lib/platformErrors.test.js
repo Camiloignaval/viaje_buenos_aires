@@ -39,6 +39,22 @@ test('sendPlatformError: errores de Mongo/programación → 500 genérico en esp
   assert.equal(logged.length, 2);
 });
 
+test('sendPlatformError registra solo los 500 inesperados (camino genérico)', () => {
+  const reported = [];
+  const options = { logger: { error() {} }, reportServerError: (error) => reported.push(error) };
+  const internal = new TypeError('x is undefined');
+  sendPlatformError(captureResponse(), internal, options);
+  sendPlatformError(captureResponse(), new ValidationError('Email inválido.'), options);
+  sendPlatformError(captureResponse(), new Error('Falta MONGODB_URI'), options); // 503 configuración
+  sendPlatformError(captureResponse(), new Error('El viaje necesita una ciudad.'), options); // 400 legacy
+  assert.deepEqual(reported, [internal]);
+
+  // Un reporter que lanza nunca rompe la respuesta.
+  const res = captureResponse();
+  sendPlatformError(res, internal, { logger: { error() {} }, reportServerError: () => { throw new Error('x'); } });
+  assert.equal(res.statusCode, 500);
+});
+
 test('sendPlatformError: JSON mal formado → 400 sin filtrar el parser', () => {
   const res = captureResponse();
   let syntaxError;

@@ -39,8 +39,28 @@ export function verifyAuthCodeHash(email, code, expectedHash, { secret } = {}) {
   return received.length === expected.length && crypto.timingSafeEqual(received, expected);
 }
 
+// `expiresAt` se guarda como Date BSON para que el índice TTL de Mongo
+// (`authCodes.expiresAt`, expireAfterSeconds: 0) borre los códigos vencidos.
+// Documentos anteriores lo guardaban como string ISO: ver
+// `authCodeNotExpiredFilter`.
 export function authCodeExpiresAt({ now = Date.now(), ttlSeconds = AUTH_CODE_TTL_SECONDS } = {}) {
-  return new Date(now + ttlSeconds * 1000).toISOString();
+  return new Date(now + ttlSeconds * 1000);
+}
+
+/**
+ * Filtro "todavía vigente" compatible con ambos formatos de `expiresAt`.
+ * Mongo compara por tipo (type bracketing): `$gt: Date` solo matchea Dates y
+ * `$gt: string` solo strings, así que el `$or` cubre los documentos nuevos y
+ * los heredados sin falsos positivos.
+ */
+export function authCodeNotExpiredFilter(nowMs = Date.now()) {
+  const now = new Date(nowMs);
+  return { $or: [{ expiresAt: { $gt: now } }, { expiresAt: { $gt: now.toISOString() } }] };
+}
+
+/** Lee `expiresAt` en cualquiera de los dos formatos; null si es inválido. */
+export function authCodeExpiresAtMs(value) {
+  return toMs(value);
 }
 
 // --- Límites anti fuerza bruta / anti spam -------------------------------

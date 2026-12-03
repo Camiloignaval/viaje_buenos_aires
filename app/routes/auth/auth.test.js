@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequestCodeHandler } from './request-code.js';
 import { createVerifyCodeHandler } from './verify-code.js';
+import { createLogoutHandler } from './logout.js';
+import { createSessionHandler } from './session.js';
 import { AUTH_CODE_MAX_ATTEMPTS } from '../../lib/platformAuthCodes.js';
 
 // --- Colección en memoria con el subconjunto de operadores que usan las rutas.
 function matches(doc, filter) {
   return Object.entries(filter).every(([key, condition]) => {
+    if (key === '$or') return condition.some((branch) => matches(doc, branch));
     const value = doc[key];
     if (condition && typeof condition === 'object' && !Array.isArray(condition)) {
       return Object.entries(condition).every(([op, expected]) => {
@@ -198,8 +201,121 @@ test('verify-code invalida un código heredado que ya tenía attempts >= 5', asy
   assert.ok(collection.docs[0].consumedAt);
 });
 
+test('request-code guarda expiresAt como Date (índice TTL)', async () => {
+  const collection = createCollection();
+  await call(requestHandler(collection), { email: EMAIL });
+  assert.ok(collection.docs[0].expiresAt instanceof Date);
+  assert.equal(collection.docs[0].expiresAt.toISOString(), '2026-12-02T12:10:00.000Z');
+});
+
+test('verify-code acepta expiresAt Date (nuevo) y rechaza un Date vencido', async () => {
+  const fresh = createCollection([pendingCode({ expiresAt: new Date('2026-12-02T12:10:00.000Z') })]);
+  assert.equal((await call(verifyHandler(fresh), { email: EMAIL, code: '123456' })).statusCode, 200);
+
+  const stale = createCollection([pendingCode({ expiresAt: new Date('2026-12-02T11:59:00.000Z') })]);
+  assert.equal((await call(verifyHandler(stale), { email: EMAIL, code: '123456' })).statusCode, 401);
+});
+
+test('verify-code firma el token con el sessionVersion actual del usuario', async () => {
+  const collection = createCollection([pendingCode()]);
+  const users = createCollection([{ email: EMAIL, sessionVersion: 3 }]);
+  const signed = [];
+  const handler = createVerifyCodeHandler({
+    applyCors: noCors,
+    getAuthCodesCollection: async () => collection,
+    getUsersCollection: async () => users,
+    verifyAuthCodeHash: (email, code, hash) => hash === `hash:${email}:${code}`,
+    createSessionToken: (user) => {
+      signed.push(user);
+      return 'token';
+    },
+    verifySessionToken: () => ({ expiresAt: '2027-01-01T00:00:00.000Z' }),
+    setSessionCookie: () => {},
+    now: () => T0 + 1000,
+  });
+  assert.equal((await call(handler, { email: EMAIL, code: '123456' })).statusCode, 200);
+  assert.equal(signed[0].sessionVersion, 3);
+});
+
 test('verify-code rechaza códigos expirados', async () => {
   const collection = createCollection([pendingCode({ expiresAt: '2026-12-02T11:59:00.000Z' })]);
   const res = await call(verifyHandler(collection), { email: EMAIL, code: '123456' });
   assert.equal(res.statusCode, 401);
+});
+
+// --- Logout = revocar todas las sesiones de la cuenta ------------------------
+const USER_ID = '64b7f0c2a1b2c3d4e5f60718';
+
+function logoutCall(handler, cookie) {
+  const res = createResponse();
+  return handler({ method: 'POST', headers: cookie ? { cookie } : {} }, res).then(() => res);
+}
+
+test('logout revoca las sesiones del usuario y borra la cookie', async () => {
+  const revoked = [];
+  const handler = createLogoutHandler({
+    applyCors: noCors,
+    verifySessionToken: () => ({ userId: USER_ID, sessionVersion: 2 }),
+    revokeUserSessions: async (session) => {
+      revoked.push(session);
+      return true;
+    },
+  });
+  const res = await logoutCall(handler, 'alaia_session=tok');
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { ok: true, revoked: true });
+  assert.deepEqual(revoked, [{ userId: USER_ID, sessionVersion: 2 }]);
+  assert.match(String(res.headers['Set-Cookie']), /alaia_session=;.*Max-Age=0/);
+});
+
+test('logout con token inválido o Mongo caído igual borra la cookie (200)', async () => {
+  const invalid = createLogoutHandler({
+    applyCors: noCors,
+    verifySessionToken: () => {
+      throw new Error('Sesión inválida.');
+    },
+    revokeUserSessions: async () => assert.fail('no debe revocar'),
+  });
+  const res1 = await logoutCall(invalid, 'alaia_session=tok');
+  assert.deepEqual(res1.body, { ok: true, revoked: false });
+  assert.match(String(res1.headers['Set-Cookie']), /Max-Age=0/);
+
+  const broken = createLogoutHandler({
+    applyCors: noCors,
+    verifySessionToken: () => ({ userId: USER_ID, sessionVersion: 0 }),
+    revokeUserSessions: async () => {
+      throw new Error('Mongo caído');
+    },
+    logger: { error() {} },
+  });
+  const res2 = await logoutCall(broken, 'alaia_session=tok');
+  assert.equal(res2.statusCode, 200);
+  assert.equal(res2.body.revoked, false);
+
+  const anonymous = await logoutCall(invalid);
+  assert.equal(anonymous.statusCode, 200);
+});
+
+test('session devuelve user null y borra la cookie si la versión fue revocada', async () => {
+  const users = {
+    findOne: async () => ({ _id: USER_ID, email: EMAIL, sessionVersion: 1 }),
+  };
+  const handler = (sessionVersion) =>
+    createSessionHandler({
+      applyCors: noCors,
+      verifySessionToken: () => ({ userId: USER_ID, sessionVersion }),
+      getUsersCollection: async () => users,
+    });
+  const get = async (h) => {
+    const res = createResponse();
+    await h({ method: 'GET', headers: { cookie: 'alaia_session=tok' } }, res);
+    return res;
+  };
+
+  const stale = await get(handler(0));
+  assert.equal(stale.body.user, null);
+  assert.match(String(stale.headers['Set-Cookie']), /Max-Age=0/);
+
+  const current = await get(handler(1));
+  assert.equal(current.body.user.email, EMAIL);
 });

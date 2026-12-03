@@ -43,6 +43,7 @@ export const apiRoutes = Object.freeze([
     handler: lazyHandler(() => import('../routes/auth/verify-code.js')),
   },
   { path: '/api/cron/companion', handler: lazyHandler(() => import('../routes/cron/companion.js')) },
+  { path: '/api/client-errors', handler: lazyHandler(() => import('../routes/client-errors.js')) },
   {
     path: '/api/context/exchange-rates',
     handler: lazyHandler(() => import('../routes/context/exchange-rates.js')),

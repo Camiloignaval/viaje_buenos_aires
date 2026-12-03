@@ -253,11 +253,35 @@ export function platformErrorBody(error, fallbackMessage) {
   return { error: fallbackMessage ?? error.message };
 }
 
-export function sendPlatformError(res, error, { fallbackStatus = 400, fallbackMessage, logger = console } = {}) {
+// Registro de 500 inesperados en `clientErrors` (+ alerta a operaciones).
+// Import dinámico: lib/clientErrors.js depende de platformMongo, que a su vez
+// importa este archivo. Best-effort y sin await: nunca demora ni rompe la
+// respuesta (en serverless puede perderse si la función se congela antes).
+function defaultReportServerError(error) {
+  import('./clientErrors.js')
+    .then(({ recordServerError }) => recordServerError(error))
+    .catch(() => {});
+}
+
+export function sendPlatformError(
+  res,
+  error,
+  { fallbackStatus = 400, fallbackMessage, logger = console, reportServerError = defaultReportServerError } = {},
+) {
   const status = platformErrorStatus(error, fallbackStatus);
   if (status >= 500) {
     // El detalle real queda en los logs del servidor, nunca en la respuesta.
     logger.error('[platform] Error no controlado:', error);
+  }
+  // Solo el camino genérico (error interno/de programación → 500): los
+  // PlatformError con status propio y la falta de configuración (503) son
+  // estados esperados, no bugs.
+  if (status === 500 && !(error instanceof PlatformError) && isInternalError(error)) {
+    try {
+      reportServerError(error);
+    } catch {
+      // nunca debe afectar la respuesta
+    }
   }
   return res.status(status).json(platformErrorBody(error, fallbackMessage));
 }
