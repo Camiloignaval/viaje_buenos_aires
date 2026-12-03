@@ -22,7 +22,7 @@ vi.mock("@/features/album/data/memoryStore", () => ({
   loadMemories,
   createNoteMemory: vi.fn(),
   toggleFavorite: vi.fn(),
-  archiveMemory: vi.fn(),
+  deleteMemory: vi.fn(),
 }));
 vi.mock("@/features/album/data/photoStore", () => ({ savePhotoBlob: vi.fn() }));
 vi.mock("@/features/sync/syncClient", () => ({
@@ -64,7 +64,7 @@ describe("useExperience — scope de persistencia (Decisión D3)", () => {
     renderHook(() => useExperience(demoStoryPackage, "trip-abc-123"), { wrapper: MemoryRouter });
 
     expect(loadProgress).toHaveBeenCalledWith("trip-abc-123");
-    expect(syncNow).toHaveBeenCalledWith("trip-abc-123", expect.any(Function));
+    expect(syncNow).toHaveBeenCalledWith("trip-abc-123", expect.any(Function), { respectBackoff: true });
     expect(saveSyncToken).toHaveBeenCalledWith("trip-abc-123", "token-abc");
 
     // Blindaje: NUNCA cae al storyId interno del package cuando hay scope.

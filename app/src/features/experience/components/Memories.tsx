@@ -44,9 +44,14 @@ const G_STACK = (
 const G_SEND = (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 14V4" /><path d="M8.5 7.5L12 4l3.5 3.5" /><path d="M6 12v7h12v-7" /></svg>
 );
-const G_PEEL = (
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4h7l4 4v12H7z" /><path d="M14 4v4h4" /></svg>
+// Borrar: la hoja con un trazo que la atraviesa — sin papelera, porque no la hay.
+const G_ERASE = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4h7l4 4v12H7z" /><path d="M14 4v4h4" /><path d="M5 18L19 8" /></svg>
 );
+
+/** Copy del borrado real (Art. 11): calmo, honesto, sin papelera que no existe. */
+export const MEMORY_DELETE_CONFIRMATION_SHARED = "Este recuerdo se borrará para ustedes dos. No se puede deshacer.";
+export const MEMORY_DELETE_CONFIRMATION_LOCAL = "Este recuerdo se borrará de este teléfono. No se puede deshacer.";
 const G_CLOSE = (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
 );
@@ -146,7 +151,7 @@ function MemorySyncStatus({ memory }: { memory: Memory }) {
 type SavedMemoryMode = "view" | "editing" | "confirming-delete";
 
 export function SavedMemory({ memory, dateLabel }: { memory: Memory; dateLabel?: string }) {
-  const { actions, photoUrls } = useExperienceCtx();
+  const { actions, photoUrls, syncEnabled } = useExperienceCtx();
   const [mode, setMode] = useState<SavedMemoryMode>("view");
   const [whisperOpen, setWhisperOpen] = useState(false);
   const [draftNote, setDraftNote] = useState(memory.note);
@@ -322,12 +327,16 @@ export function SavedMemory({ memory, dateLabel }: { memory: Memory; dateLabel?:
         >
           {mode === "confirming-delete" ? (
             <>
-              {/* Honesto (Art. 11): esto archiva, no borra. El sync no tiene
-                  borrado real todavía, así que no lo llamamos "Eliminar". */}
-              <p>¿Guardar este recuerdo aparte? Deja de verse en el libro, pero no se borra.</p>
+              {/* Honesto (Art. 11): esto borra de verdad — lápida sincronizada,
+                  fotos fuera del teléfono y de Cloudinary. No hay papelera. */}
+              <p>
+                {syncEnabled
+                  ? MEMORY_DELETE_CONFIRMATION_SHARED
+                  : MEMORY_DELETE_CONFIRMATION_LOCAL}
+              </p>
               <div className="memory-whisper-actions">
                 <button type="button" onClick={closeWhisper}>Dejarlo aquí</button>
-                <button type="button" onClick={() => actions.archiveMemory(memory.id)}>Guardar aparte</button>
+                <button type="button" onClick={() => actions.deleteMemory(memory.id)}>Eliminar</button>
               </div>
             </>
           ) : (
@@ -346,7 +355,7 @@ export function SavedMemory({ memory, dateLabel }: { memory: Memory; dateLabel?:
                 }}>{G_STACK}</button>
               ) : null}
               <button type="button" className="memory-mark" aria-label="compartirlo aparte" title="Compartir" onClick={shareMemory}>{G_SEND}</button>
-              <button type="button" className="memory-mark" aria-label="guardar aparte el recuerdo" title="Guardar aparte" onClick={() => setMode("confirming-delete")}>{G_PEEL}</button>
+              <button type="button" className="memory-mark" aria-label="eliminar el recuerdo" title="Eliminar" onClick={() => setMode("confirming-delete")}>{G_ERASE}</button>
               <button type="button" className="memory-mark" aria-label="seguir leyendo" title="Seguir leyendo" onClick={closeWhisper}>{G_CLOSE}</button>
             </div>
           )}
@@ -376,6 +385,9 @@ export function SavedMemory({ memory, dateLabel }: { memory: Memory; dateLabel?:
             setLightboxIndex(null);
             setManagingPhotos(false);
           }}
+          removeConfirmation={syncEnabled
+            ? "Esta foto se borrará para ustedes dos. No se puede deshacer."
+            : "Esta foto se borrará de este teléfono. No se puede deshacer."}
           onRemove={managingPhotos ? (index) => {
             const photo = resolvedPhotos[index];
             if (photo) actions.removeMemoryPhoto(memory.id, photo.id);

@@ -26,7 +26,7 @@ function makeMemory(overrides: Partial<Memory> = {}): Memory {
 function renderSaved(memory: Memory, overrides: Partial<ExperienceContextValue> = {}) {
   const actions: Partial<ExperienceActions> = {
     favoriteMemory: vi.fn(),
-    archiveMemory: vi.fn(),
+    deleteMemory: vi.fn(),
     editMemoryNote: vi.fn(),
     addPhotosToMemory: vi.fn(),
     removeMemoryPhoto: vi.fn(),
@@ -77,7 +77,7 @@ describe("SavedMemory — objeto guardado silencioso", () => {
     expect(within(whisper).getByRole("button", { name: "retocar la línea" })).toBeInTheDocument();
     expect(within(whisper).getByRole("button", { name: "sumar una foto" })).toBeInTheDocument();
     expect(within(whisper).getByRole("button", { name: "compartirlo aparte" })).toBeInTheDocument();
-    expect(within(whisper).getByRole("button", { name: "guardar aparte el recuerdo" })).toBeInTheDocument();
+    expect(within(whisper).getByRole("button", { name: "eliminar el recuerdo" })).toBeInTheDocument();
   });
 
   it("el ancla del estuche alterna entre abrir y cerrar", async () => {
@@ -118,7 +118,27 @@ describe("SavedMemory — objeto guardado silencioso", () => {
     await user.click(screen.getByRole("button", { name: "reordenar las fotos" }));
     const viewer = screen.getByRole("dialog", { name: "Foto del recuerdo, en grande" });
     await user.click(within(viewer).getByRole("button", { name: "Eliminar esta foto" }));
+    // Borrar una foto es real: pide una confirmación calma y honesta.
+    expect(actions.removeMemoryPhoto).not.toHaveBeenCalled();
+    expect(within(viewer).getByText("Esta foto se borrará de este teléfono. No se puede deshacer.")).toBeInTheDocument();
+    await user.click(within(viewer).getByRole("button", { name: "Eliminar" }));
     expect(actions.removeMemoryPhoto).toHaveBeenCalledWith("mem-1", "photo-1");
+  });
+
+  it("borrar una foto: «Dejarla» la conserva y cambiar de foto cancela la confirmación", async () => {
+    const { user, actions } = renderSaved(makeMemory(), { syncEnabled: true, photoStatuses: {} });
+    await user.click(screen.getByRole("button", { name: "Opciones del recuerdo" }));
+    await user.click(screen.getByRole("button", { name: "reordenar las fotos" }));
+    const viewer = screen.getByRole("dialog", { name: "Foto del recuerdo, en grande" });
+    await user.click(within(viewer).getByRole("button", { name: "Eliminar esta foto" }));
+    expect(within(viewer).getByText("Esta foto se borrará para ustedes dos. No se puede deshacer.")).toBeInTheDocument();
+    await user.click(within(viewer).getByRole("button", { name: "Dejarla" }));
+    expect(within(viewer).queryByText(/No se puede deshacer/)).toBeNull();
+
+    await user.click(within(viewer).getByRole("button", { name: "Eliminar esta foto" }));
+    await user.click(within(viewer).getByRole("button", { name: "Foto siguiente" }));
+    expect(within(viewer).queryByText(/No se puede deshacer/)).toBeNull();
+    expect(actions.removeMemoryPhoto).not.toHaveBeenCalled();
   });
 
   it("reordena el pliego y permite promover una secundaria como hero", async () => {
@@ -153,22 +173,30 @@ describe("SavedMemory — objeto guardado silencioso", () => {
     );
   });
 
-  it("guardar aparte confirma con copy honesto (archiva, no borra) y Escape conserva", async () => {
-    const { user, actions } = renderSaved(makeMemory());
+  it("eliminar confirma con copy honesto (borra para los dos, sin deshacer) y Escape conserva", async () => {
+    const { user, actions } = renderSaved(makeMemory(), { syncEnabled: true, photoStatuses: {} });
     await user.click(screen.getByRole("button", { name: "Opciones del recuerdo" }));
-    await user.click(screen.getByRole("button", { name: "guardar aparte el recuerdo" }));
+    await user.click(screen.getByRole("button", { name: "eliminar el recuerdo" }));
     expect(
-      screen.getByText("¿Guardar este recuerdo aparte? Deja de verse en el libro, pero no se borra."),
+      screen.getByText("Este recuerdo se borrará para ustedes dos. No se puede deshacer."),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Eliminar" })).toBeNull();
+    expect(screen.queryByText(/Guardar aparte/)).toBeNull();
+    // El foco cae en la opción que conserva: borrar nunca es el default.
     await waitFor(() => expect(screen.getByRole("button", { name: "Dejarlo aquí" })).toHaveFocus());
     await user.keyboard("{Escape}");
-    expect(actions.archiveMemory).not.toHaveBeenCalled();
+    expect(actions.deleteMemory).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog", { name: "Opciones discretas del recuerdo" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Opciones del recuerdo" }));
-    await user.click(screen.getByRole("button", { name: "guardar aparte el recuerdo" }));
-    await user.click(screen.getByRole("button", { name: "Guardar aparte" }));
-    expect(actions.archiveMemory).toHaveBeenCalledWith("mem-1");
+    await user.click(screen.getByRole("button", { name: "eliminar el recuerdo" }));
+    await user.click(screen.getByRole("button", { name: "Eliminar" }));
+    expect(actions.deleteMemory).toHaveBeenCalledWith("mem-1");
+  });
+
+  it("sin viaje compartido, la confirmación no promete borrar 'para ustedes dos'", async () => {
+    const { user } = renderSaved(makeMemory(), { syncEnabled: false });
+    await user.click(screen.getByRole("button", { name: "Opciones del recuerdo" }));
+    await user.click(screen.getByRole("button", { name: "eliminar el recuerdo" }));
+    expect(screen.getByText("Este recuerdo se borrará de este teléfono. No se puede deshacer.")).toBeInTheDocument();
   });
 
   it("descarta fotos sin URL resuelta sin romper", () => {

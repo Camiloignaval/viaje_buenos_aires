@@ -54,7 +54,7 @@ describe("useExperience — viaje conectado", () => {
       () => useExperience(demoStoryPackage, TRIP, undefined, undefined, { tripSync: true }),
       { wrapper: MemoryRouter },
     );
-    expect(syncTrip).toHaveBeenCalledWith(TRIP, expect.any(Function));
+    expect(syncTrip).toHaveBeenCalledWith(TRIP, expect.any(Function), { respectBackoff: true });
     expect(syncNow).not.toHaveBeenCalled();
     expect(result.current.value.syncEnabled).toBe(true);
   });
@@ -62,7 +62,7 @@ describe("useExperience — viaje conectado", () => {
   it("sin tripSync conserva el flujo legacy intacto", () => {
     setNow("2026-07-19T12:00:00-03:00");
     renderHook(() => useExperience(demoStoryPackage, TRIP), { wrapper: MemoryRouter });
-    expect(syncNow).toHaveBeenCalledWith(TRIP, expect.any(Function));
+    expect(syncNow).toHaveBeenCalledWith(TRIP, expect.any(Function), { respectBackoff: true });
     expect(syncTrip).not.toHaveBeenCalled();
   });
 });
@@ -124,6 +124,51 @@ describe("useExperience — guardar un recuerdo", () => {
     });
     expect(saved).toBe(true);
     expect([...result.current.value.stagedPhotosBySlot.values()].flat()).toHaveLength(0);
+  });
+});
+
+describe("useExperience — borrar de verdad (Art. 11)", () => {
+  it("eliminar deja una lápida, borra el Blob local y sincroniza sin esperar el backoff", async () => {
+    setNow("2026-07-18T12:00:00-03:00");
+    const chapterId = chapters[0].id;
+    const { result } = renderHook(
+      () => useExperience(demoStoryPackage, TRIP, undefined, undefined, { tripSync: true }),
+      { wrapper: MemoryRouter },
+    );
+    act(() => {
+      const files = [new File(["x"], "a.jpg", { type: "image/jpeg" })] as unknown as FileList;
+      result.current.value.actions.addStagedPhotos(chapterId, null, files);
+    });
+    await act(async () => {
+      await result.current.value.actions.createMemory(chapterId, null, "Borrable");
+    });
+    const [memory] = JSON.parse(window.localStorage.getItem(memoriesKey(TRIP)) ?? "[]") as { id: string }[];
+    syncTrip.mockClear();
+
+    await act(async () => {
+      result.current.value.actions.deleteMemory(memory.id);
+    });
+
+    const [stored] = JSON.parse(window.localStorage.getItem(memoriesKey(TRIP)) ?? "[]");
+    expect(stored).toMatchObject({ id: memory.id, note: "", photos: [], dirty: true });
+    expect(stored.deletedAt).toEqual(expect.any(String));
+    expect(result.current.value.memories).toEqual([]);
+    const { deletePhotoBlob } = await import("@/features/album/data/photoStore");
+    expect(deletePhotoBlob).toHaveBeenCalledWith("photo-local-1");
+    expect(syncTrip).toHaveBeenCalledWith(TRIP, expect.any(Function), { respectBackoff: false });
+  });
+
+  it("al volver la red se limpian las esperas de reintento", () => {
+    setNow("2026-07-18T12:00:00-03:00");
+    window.localStorage.setItem(`alaia:sync-backoff:${TRIP}`, JSON.stringify({ sync: { failures: 3, nextRetryAt: Date.now() + 60_000 } }));
+    renderHook(
+      () => useExperience(demoStoryPackage, TRIP, undefined, undefined, { tripSync: true }),
+      { wrapper: MemoryRouter },
+    );
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(window.localStorage.getItem(`alaia:sync-backoff:${TRIP}`)).toBeNull();
   });
 });
 

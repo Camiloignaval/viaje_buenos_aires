@@ -1923,6 +1923,37 @@ body:has(.cover-index-stage.is-index-writing) {
   fill: none;
 }
 
+/* Confirmación calma del borrado real de una foto (Art. 11). */
+.memory-lightbox-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  padding: 0.25rem 0.75rem;
+  color: #f4ead6;
+}
+
+.memory-lightbox-confirm p {
+  margin: 0;
+  flex-basis: 100%;
+  font-size: 0.9rem;
+}
+
+.memory-lightbox-confirm button {
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border: 1px solid rgba(198, 162, 90, 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: #d6b46a;
+  cursor: pointer;
+}
+
+.memory-lightbox-confirm button:focus-visible {
+  outline: 2px solid #d6b46a;
+  outline-offset: 1px;
+}
+
 /* Reduced motion: la aparición del visor no anima. */
 @media (prefers-reduced-motion: no-preference) {
   .memory-lightbox-backdrop {

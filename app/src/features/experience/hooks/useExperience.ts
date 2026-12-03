@@ -14,7 +14,8 @@ import {
   createNoteMemory,
   createNoteMemoryReporting,
   toggleFavorite,
-  archiveMemory,
+  deleteMemory,
+  removePhotoFromMemory,
   updateMemory,
 } from "@/features/album/data/memoryStore";
 import { deletePhotoBlob, savePhotoBlob } from "@/features/album/data/photoStore";
@@ -26,7 +27,8 @@ import {
   getSyncToken,
   isRemotePhotoUrl,
 } from "@/features/sync/syncClient";
-import { loadPhotoStatuses } from "@/features/sync/uploadStatusStore";
+import { clearPhotoStatus, loadPhotoStatuses } from "@/features/sync/uploadStatusStore";
+import { clearRetry, photoRetryKey, resetAllRetries } from "@/features/sync/retryBackoff";
 import {
   calendarDateFrom,
   calendarDaysBetween,
@@ -52,6 +54,22 @@ import type {
   PhotoSyncStatus,
 } from "../experienceTypes";
 import { prefersReducedMotion } from "@/lib/prefersReducedMotion";
+
+/**
+ * Borra del teléfono los Blob de fotos locales que ya ningún recuerdo usa
+ * (borrado honesto, Art. 11). Las URLs remotas las borra el servidor.
+ */
+function releaseLocalPhotos(scope: string, photoIds: string[]): void {
+  const stillUsed = new Set(
+    loadMemories(scope, undefined, { includeArchived: true }).flatMap((memory) => memory.photos ?? []),
+  );
+  for (const photoId of photoIds) {
+    if (isRemotePhotoUrl(photoId) || stillUsed.has(photoId)) continue;
+    clearPhotoStatus(scope, photoId);
+    clearRetry(scope, photoRetryKey(photoId));
+    void deletePhotoBlob(photoId).catch(() => undefined);
+  }
+}
 
 export interface UseExperienceOptions {
   /**
@@ -499,13 +517,20 @@ export function useExperience(
   // `onProgress` = bumpMemories: refresca la UI en cada cambio de estado de foto
   // (Subiendo…/Sincronizada/Falló) sin esperar a que termine toda la corrida.
   // Siempre se bumpea al final para que un fallo también quede visible.
-  const trySyncInBackground = useCallback(async () => {
+  //
+  // `userInitiated`: la persona acaba de guardar/editar/borrar ⇒ se intenta ya,
+  // aunque el último sync haya fallado. El polling/foco/montaje respeta la espera
+  // exponencial (20 s → 15 min) para no martillar un backend caído.
+  const trySyncInBackground = useCallback(async (userInitiated = false) => {
     if (syncingRef.current) return;
     syncingRef.current = true;
     try {
       // Viaje conectado ⇒ sync por sesión; si no, el flujo legacy por token (que
       // sin token no toca la red). Cualquier fallo queda pendiente y reintentable.
-      const merged = tripSync ? await syncTrip(scope, bumpMemories) : await syncNow(scope, bumpMemories);
+      const options = { respectBackoff: !userInitiated };
+      const merged = tripSync
+        ? await syncTrip(scope, bumpMemories, options)
+        : await syncNow(scope, bumpMemories, options);
       if (merged) {
         setChapterStatuses(loadProgress(scope));
       }
@@ -527,7 +552,11 @@ export function useExperience(
   // sin polling agresivo — reusa el mismo camino local-first de sync.
   useEffect(() => {
     void trySyncInBackground();
-    const onOnline = () => void trySyncInBackground();
+    // Volvió la red: las esperas de reintento ya no aplican.
+    const onOnline = () => {
+      resetAllRetries(scope);
+      void trySyncInBackground();
+    };
     const onFocus = () => void trySyncInBackground();
     const onVisibility = () => {
       if (document.visibilityState === "visible") void trySyncInBackground();
@@ -546,7 +575,7 @@ export function useExperience(
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(intervalId);
     };
-  }, [trySyncInBackground]);
+  }, [trySyncInBackground, scope]);
 
   // ---- Helpers de scroll (espejo de scrollToReadingPage/scrollCurrentBookTo) ----
   const scrollBookTo = useCallback((target: HTMLElement | null) => {
@@ -691,19 +720,19 @@ export function useExperience(
           return next;
         });
         bumpMemories();
-        void trySyncInBackground();
+        void trySyncInBackground(true);
         return true;
       },
       selectPlace(chapterId, activityId, place) {
         if (!place) return;
         createNoteMemory(scope, chapterId, activityId, place);
         bumpMemories();
-        void trySyncInBackground();
+        void trySyncInBackground(true);
       },
       selectEpiloguePhoto(chapterId, activityId, photoId) {
         createNoteMemory(scope, chapterId, activityId, "", { photos: [photoId] });
         bumpMemories();
-        void trySyncInBackground();
+        void trySyncInBackground(true);
       },
       openChapter(chapterId) {
         setConfirmingClose(false);
@@ -768,15 +797,19 @@ export function useExperience(
         toggleFavorite(scope, memoryId);
         bumpMemories();
       },
-      archiveMemory(memoryId) {
-        archiveMemory(scope, memoryId);
+      deleteMemory(memoryId) {
+        // Borrado real (Art. 11): lápida sincronizada + Blob local fuera. El
+        // servidor borra de Cloudinary lo que ya nadie referencia.
+        const deleted = deleteMemory(scope, memoryId);
+        if (!deleted) return;
+        releaseLocalPhotos(scope, deleted.removedPhotos);
         bumpMemories();
-        void trySyncInBackground();
+        void trySyncInBackground(true);
       },
       editMemoryNote(memoryId, note) {
         updateMemory(scope, memoryId, { note });
         bumpMemories();
-        void trySyncInBackground();
+        void trySyncInBackground(true);
       },
       async addPhotosToMemory(memoryId, files) {
         const existing = loadMemories(scope).find((memory) => memory.id === memoryId);
@@ -788,17 +821,16 @@ export function useExperience(
         if (newIds.length === 0) return;
         updateMemory(scope, memoryId, { photos: [...existing.photos, ...newIds] });
         bumpMemories();
-        void trySyncInBackground();
+        void trySyncInBackground(true);
       },
       removeMemoryPhoto(memoryId, photoId) {
-        // Solo quita la referencia — nunca destruye el blob (mismo criterio que
-        // archiveMemory: el dato subyacente se conserva).
-        const existing = loadMemories(scope).find((memory) => memory.id === memoryId);
-        if (!existing) return;
-        updateMemory(scope, memoryId, {
-          photos: existing.photos.filter((id) => id !== photoId),
-        });
+        // Quitar una foto es borrarla: lápida de foto si ya era compartida (no
+        // vuelve por una copia vieja; el servidor la borra de Cloudinary) y el
+        // Blob local fuera si ningún otro recuerdo la usa.
+        if (!removePhotoFromMemory(scope, memoryId, photoId)) return;
+        releaseLocalPhotos(scope, [photoId]);
         bumpMemories();
+        void trySyncInBackground(true);
       },
       reorderMemoryPhotos(memoryId, photoIds) {
         const existing = loadMemories(scope).find((memory) => memory.id === memoryId);
@@ -812,9 +844,12 @@ export function useExperience(
 
         updateMemory(scope, memoryId, { photos: [...orderedIds, ...remainingIds] });
         bumpMemories();
+        void trySyncInBackground(true);
       },
       retryPhotoSync() {
-        void trySyncInBackground();
+        // "Reintentar" explícito: se ignoran las esperas acumuladas.
+        resetAllRetries(scope);
+        void trySyncInBackground(true);
       },
       openAlbum() {
         setShowingTripAlbum(true);
