@@ -95,7 +95,12 @@ export function InProgress() {
     /gastronom[ií]a|comida|almuerzo|cena/i.test(`${activity.category ?? ""} ${activity.title}`),
   );
   const lastPassageIndex = activities.length - 1;
-  const memoryEnabled = chapter.status === ChapterStatus.STARTED;
+  // Se pueden sumar recuerdos a cualquier capítulo abierto, también a un día ya
+  // cerrado (lo más común: elegir las fotos al volver a casa).
+  const memoryEnabled = chapter.status !== ChapterStatus.LOCKED;
+  // En modo libro (o al releer un día vivido) la página se lee entera: sin sello
+  // ni umbrales que pidan una ceremonia para pasar.
+  const readsAsBook = Boolean(view.bookMode) || chapter.status === ChapterStatus.COMPLETED;
   const lastPassage = activities[lastPassageIndex];
   const lastPassageCost = lastPassage?.activity.practical?.estimatedCost ?? lastPassage?.place?.estimatedCost;
   const lastPassagePlaceName = lastPassage?.place?.name?.toLocaleLowerCase("es-AR");
@@ -114,13 +119,14 @@ export function InProgress() {
   // progreso lo mantiene abierto para siempre — nunca se vuelve a cerrar.
   const arrivalGate = chapter.arrivalGate;
   const arrivalKey = `${chapter.id}::arrival`;
-  const arrivalOpened = !arrivalGate || chapterStatuses[arrivalKey] === ChapterStatus.STARTED;
+  const arrivalOpened =
+    !arrivalGate || readsAsBook || chapterStatuses[arrivalKey] === ChapterStatus.STARTED;
   const firstArrivedIndex = arrivalGate
     ? activities.findIndex(({ activity }) => activity.narrativePhase !== "departure")
     : -1;
   const arrivalPhaseCopy = chapter.narrativePhases?.find((phase) => phase.id === "arrival")?.copy;
 
-  if (chapter.status === ChapterStatus.AVAILABLE) {
+  if (chapter.status === ChapterStatus.AVAILABLE && !readsAsBook) {
     return (
       <div className="book">
         <section className="book-page page-chapter page-chapter-sealed">
@@ -213,7 +219,9 @@ export function InProgress() {
                 dateLabel={dayStamp}
               />
               <NightNote nightNote={chapter.nightNote} chapterId={chapter.id} folio={chapter.order} />
-              <ActionButton chapterId={chapter.id} status={chapter.status} />
+              {readsAsBook && chapter.status === ChapterStatus.AVAILABLE ? null : (
+                <ActionButton chapterId={chapter.id} status={chapter.status} />
+              )}
             </>
           ) : null}
         </div>
@@ -266,6 +274,9 @@ export function Epilogue() {
               ))
             : null}
         </ul>
+        {/* En modo libro el epílogo ya está abierto: cerrar el viaje es opcional,
+            nunca una puerta para llegar a la carta. */}
+        {view.bookMode && view.specialChapterStatus === ChapterStatus.AVAILABLE ? null : (
         <ActionButton
           chapterId={specialChapter.id}
           status={view.specialChapterStatus ?? ChapterStatus.AVAILABLE}
@@ -277,6 +288,7 @@ export function Epilogue() {
             closeLabel: "Cerrar el viaje",
           }}
         />
+        )}
         <AlbumLink />
       </section>
     </div>
@@ -285,14 +297,32 @@ export function Epilogue() {
 
 // Espejo de renderMemoryMode.
 export function MemoryMode() {
-  const { storyPackage, justTransformed } = useExperienceCtx();
+  const { storyPackage, justTransformed, view, interactive, actions } = useExperienceCtx();
   const title = storyPackage.metadata.title;
   const letter = storyPackage.baseCopy.finalLetter ?? "";
+  // Modo libro: tras el viaje, la portada del libro. Todo queda abierto para
+  // leerlo cuando quieran, en el orden que quieran.
+  const bookLanding = Boolean(view.bookMode) && !justTransformed;
   return (
     <div className="book">
       <section className="book-page page-memory">
         <ReadingTopbar />
-        {justTransformed ? (
+        {bookLanding ? (
+          <>
+            <p className="eyebrow reveal reveal-1">{title}</p>
+            <p className="open book-mode-line reveal reveal-2">
+              El viaje terminó. El libro queda abierto, para volver cuando quieran.
+            </p>
+            {interactive ? (
+              <p className="book-mode-index reveal reveal-2">
+                <button type="button" className="book-back-link" onClick={() => actions.openIndex()}>
+                  Ver todos los capítulos
+                </button>
+              </p>
+            ) : null}
+            {letter ? <p className="letter reveal reveal-3">{letter}</p> : null}
+          </>
+        ) : justTransformed ? (
           <>
             <p className="transformation-line reveal reveal-1">
               Esta historia se convirtió en un recuerdo.
