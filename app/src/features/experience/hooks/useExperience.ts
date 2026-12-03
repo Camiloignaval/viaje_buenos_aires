@@ -551,8 +551,8 @@ export function useExperience(
         });
         bumpMemories();
       },
-      openLockedChapter(_chapterId, unlockLabel) {
-        setLockedChapterNotice(chooseLockedChapterNotice(unlockLabel));
+      openLockedChapter(_chapterId, unlockLabel, waitingForPrevious = false) {
+        setLockedChapterNotice(chooseLockedChapterNotice(unlockLabel, waitingForPrevious));
       },
       closeLockedChapter() {
         setLockedChapterNotice(null);

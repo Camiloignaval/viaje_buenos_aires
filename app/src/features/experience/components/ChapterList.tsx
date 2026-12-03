@@ -3,12 +3,17 @@ import { buildChapterSummary } from "../lib/chapterSummary";
 import type { ChapterSummaryEntry } from "../lib/chapterSummary";
 import {
   CHAPTER_INDEX_MARKER,
-  STATUS_LABEL,
   formatChapterDate,
+  openChapterLabel,
   teaserForChapter,
   toRoman,
 } from "../lib/format";
 import { ChapterStatus } from "@/features/story/engine/types";
+import {
+  calendarDateFrom,
+  getChapterReferenceCalendarDate,
+  resolveStoryTimezone,
+} from "@/features/story/engine/storyProgress";
 
 // El fragmento interno común a las tres variantes (locked / current / estático).
 function ChapterIndexContent({
@@ -37,8 +42,13 @@ function ChapterIndexContent({
 // Espejo de renderChapterList. Tabla de contenidos de un libro — un capítulo
 // futuro solo muestra su fecha (nunca su título), nunca un spoiler.
 export function ChapterList({ extraClass = "" }: { extraClass?: string }) {
-  const { view, storyPackage, interactive, actions } = useExperienceCtx();
+  const { view, storyPackage, interactive, actions, now } = useExperienceCtx();
   const entries = buildChapterSummary(view, storyPackage);
+  const today = calendarDateFrom(now, resolveStoryTimezone(storyPackage));
+  const referenceDayOf = (id: string) => {
+    const chapter = storyPackage.chapters.find((c) => c.id === id);
+    return chapter ? getChapterReferenceCalendarDate(chapter, storyPackage) : null;
+  };
   return (
     <ol className={`chapter-index ${extraClass}`}>
       {entries.map((entry) => {
@@ -47,7 +57,12 @@ export function ChapterList({ extraClass = "" }: { extraClass?: string }) {
         const isCurrent =
           status === ChapterStatus.AVAILABLE || status === ChapterStatus.STARTED;
         const label = isLocked ? formatChapterDate(entry.referenceDate) : entry.title;
-        const statusLine = isLocked ? teaserForChapter(order) : STATUS_LABEL[status];
+        const referenceDay = referenceDayOf(id);
+        // Fechas de calendario YYYY-MM-DD: comparar strings es comparar fechas.
+        const dateReached = referenceDay !== null && referenceDay <= today;
+        const statusLine = isLocked
+          ? teaserForChapter(order)
+          : openChapterLabel(status, referenceDay === today);
         const className = [
           "chapter-index-item",
           `chapter-index-item-${status}`,
@@ -70,8 +85,12 @@ export function ChapterList({ extraClass = "" }: { extraClass?: string }) {
                 className="chapter-index-lock"
                 data-chapter-id={id}
                 data-unlock-label={label}
-                aria-label={`Capítulo ${toRoman(order)} estará disponible el ${label}`}
-                onClick={() => actions.openLockedChapter(id, label)}
+                aria-label={
+                  dateReached
+                    ? `Capítulo ${toRoman(order)} se abrirá al cerrar el anterior`
+                    : `Capítulo ${toRoman(order)} estará disponible el ${label}`
+                }
+                onClick={() => actions.openLockedChapter(id, label, dateReached)}
               >
                 {content}
               </button>

@@ -26,6 +26,15 @@ const LOCKED_CHAPTER_MESSAGES = [
   { line: "Cada amanecer trae una página nueva.", detail: "La próxima aparecerá el {fecha}." },
 ];
 
+// Cuando la fecha ya llegó pero el capítulo anterior sigue abierto, citar una
+// fecha pasada ("se abrirá el 19 de julio") sería falso. Estas líneas hablan
+// del orden de la historia, sin fecha y sin presión por terminar.
+const WAITING_PREVIOUS_MESSAGES = [
+  { line: "Algunas páginas se leen en orden.", detail: "Este capítulo se abrirá al cerrar el anterior." },
+  { line: "La historia sigue su propio hilo.", detail: "Cuando cierren el capítulo anterior, este los estará esperando." },
+  { line: "Cada día llega después del anterior.", detail: "Este capítulo se abre al terminar el que están leyendo." },
+];
+
 const LOCKED_CHAPTER_ACTIONS = [
   "Seguir explorando",
   "Volver",
@@ -42,8 +51,13 @@ function withUnlockDate(text: string, unlockLabel: string): string {
   return text.replaceAll("{fecha}", unlockLabel);
 }
 
-export function chooseLockedChapterNotice(unlockLabel: string): LockedChapterNotice {
-  const message = randomFrom(LOCKED_CHAPTER_MESSAGES);
+export function chooseLockedChapterNotice(
+  unlockLabel: string,
+  waitingForPrevious = false,
+): LockedChapterNotice {
+  const message = randomFrom(
+    waitingForPrevious ? WAITING_PREVIOUS_MESSAGES : LOCKED_CHAPTER_MESSAGES,
+  );
   return {
     line: withUnlockDate(message.line, unlockLabel),
     detail: withUnlockDate(message.detail, unlockLabel),

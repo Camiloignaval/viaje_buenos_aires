@@ -40,7 +40,8 @@ export interface ExperienceActions {
     category: string;
     completed: boolean;
   }): void;
-  openLockedChapter(chapterId: string, unlockLabel: string): void;
+  /** `waitingForPrevious`: la fecha ya llegó; solo falta cerrar el capítulo anterior. */
+  openLockedChapter(chapterId: string, unlockLabel: string, waitingForPrevious?: boolean): void;
   closeLockedChapter(): void;
   replayIntro(): void;
   createMemory(chapterId: string, activityId: string | null, note: string): void;
