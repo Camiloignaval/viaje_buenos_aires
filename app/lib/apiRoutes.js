@@ -8,6 +8,15 @@ function lazyHandler(load) {
 }
 
 export const apiRoutes = Object.freeze([
+  { path: '/api/admin/trips', handler: lazyHandler(() => import('../routes/admin/trips.js')) },
+  {
+    path: '/api/admin/trips/:tripId/brief',
+    handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/brief.js')),
+  },
+  {
+    path: '/api/admin/trips/:tripId/story',
+    handler: lazyHandler(() => import('../routes/admin/trips/[tripId]/story.js')),
+  },
   {
     path: '/api/alaia/photo-upload',
     handler: lazyHandler(() => import('../routes/alaia/photo-upload.js')),
@@ -95,6 +104,10 @@ export const apiRoutes = Object.freeze([
   {
     path: '/api/trips/:tripId/semantic-memories',
     handler: lazyHandler(() => import('../routes/trips/[tripId]/semantic-memories.js')),
+  },
+  {
+    path: '/api/trips/:tripId/story',
+    handler: lazyHandler(() => import('../routes/trips/[tripId]/story.js')),
   },
   {
     path: '/api/trips/:tripId/sync',
