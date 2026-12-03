@@ -22,6 +22,13 @@ test('apiRoutes registra el pipeline de historias (admin + lectura por viaje) un
   }
 });
 
+test('apiRoutes registra la firma de subida directa por viaje una sola vez', () => {
+  const routes = apiRoutes.filter((route) => route.path === '/api/trips/:tripId/media-signature');
+
+  assert.equal(routes.length, 1);
+  assert.equal(typeof routes[0].handler, 'function');
+});
+
 test('apiRoutes registra semantic memories con tripId una sola vez', () => {
   const routes = apiRoutes.filter((route) => route.path === '/api/trips/:tripId/semantic-memories');
 

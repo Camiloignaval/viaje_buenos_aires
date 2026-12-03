@@ -4,6 +4,10 @@ import { ObjectId } from 'mongodb';
 import {
   cloudinaryUploadOptions,
   createMediaAssetDocument,
+  destroyUnreferencedTripMedia,
+  directUploadPublicId,
+  directUploadViolation,
+  isTripDirectUploadPublicId,
   normalizeMediaUploadInput,
   publicMediaAsset,
   userMediaFolder,
@@ -78,5 +82,57 @@ test('publicMediaAsset serializa ObjectId sin exponer campos internos extra', ()
   assert.equal(asset.id, String(id));
   assert.equal(asset.tripId, String(tripId));
   assert.equal(asset.uploadedByUserId, String(userId));
+});
+
+test('isTripDirectUploadPublicId acepta solo ids firmados para ese viaje', () => {
+  const hex = 'c'.repeat(32);
+  assert.equal(isTripDirectUploadPublicId('t1', `alaia/trips/t1/m_${hex}`), true);
+  assert.equal(isTripDirectUploadPublicId('t1', `alaia/trips/t2/m_${hex}`), false);
+  assert.equal(isTripDirectUploadPublicId('t1', `alaia/trips/t1/../t2/m_${hex}`), false);
+  assert.equal(isTripDirectUploadPublicId('t1', 'alaia/trips/t1/cualquiera'), false);
+  assert.throws(() => directUploadPublicId('t1', 'corto'), /32 hex/);
+});
+
+test('directUploadViolation valida formato y tamaño reales', () => {
+  assert.equal(directUploadViolation({ resource_type: 'image', format: 'jpg', bytes: 1000 }), null);
+  assert.match(directUploadViolation({ resource_type: 'image', format: 'gif', bytes: 1000 }), /formato/);
+  assert.match(directUploadViolation({ resource_type: 'image', format: 'png', bytes: 16 * 1024 * 1024 }), /tamaño/);
+  assert.match(directUploadViolation({ resource_type: 'video', format: 'mp4' }), /imagen/);
+});
+
+test('destroyUnreferencedTripMedia borra en Cloudinary y en Mongo; si falla queda pendiente', async () => {
+  const tripId = new ObjectId();
+  const assets = [
+    { _id: 'a1', tripId, url: 'https://x/1.jpg', publicId: 'alaia/trips/t/m_1', resourceType: 'image' },
+    { _id: 'a2', tripId, url: 'https://x/2.jpg', publicId: 'alaia/trips/t/m_2', resourceType: 'image' },
+  ];
+  let findFilter;
+  const deleted = [];
+  const updated = [];
+  const mediaAssets = {
+    find(filter) { findFilter = filter; return { limit: () => ({ toArray: async () => assets }) }; },
+    async deleteOne(filter) { deleted.push(filter._id); },
+    async updateOne(filter, update) { updated.push({ id: filter._id, update }); },
+  };
+  const cloudinary = {
+    uploader: {
+      destroy: async (publicId) => {
+        if (publicId.endsWith('m_2')) throw new Error('cloudinary caído');
+        return { result: 'ok' };
+      },
+    },
+  };
+
+  const outcome = await destroyUnreferencedTripMedia({
+    mediaAssets, cloudinary, tripId, urls: ['https://x/1.jpg', 'https://x/2.jpg'], now: '2027-01-01T00:00:00.000Z', logger: { warn() {} },
+  });
+
+  assert.deepEqual(outcome, { deleted: 1, pending: 1 });
+  assert.deepEqual(deleted, ['a1']);
+  assert.equal(updated[0].id, 'a2');
+  assert.equal(updated[0].update.$set.deletionPendingAt, '2027-01-01T00:00:00.000Z');
+  // Siempre acotado al viaje.
+  assert.equal(String(findFilter.$or[0].tripId), String(tripId));
+  assert.equal(String(findFilter.$or[1].tripId), String(tripId));
 });
 

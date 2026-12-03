@@ -92,6 +92,10 @@ export const apiRoutes = Object.freeze([
     handler: lazyHandler(() => import('../routes/trips/[tripId]/media.js')),
   },
   {
+    path: '/api/trips/:tripId/media-signature',
+    handler: lazyHandler(() => import('../routes/trips/[tripId]/media-signature.js')),
+  },
+  {
     path: '/api/trips/:tripId/media-upload',
     handler: lazyHandler(() => import('../routes/trips/[tripId]/media-upload.js')),
   },
