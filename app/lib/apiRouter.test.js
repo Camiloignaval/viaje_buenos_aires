@@ -105,3 +105,16 @@ test('delega usando las mismas instancias de req y res', async () => {
   assert.equal(received.res, res);
   assert.deepEqual(req.query, { channel: 'stable' });
 });
+
+test('responde 400 (no 500 crudo) si un parámetro tiene un escape % mal formado', async () => {
+  let called = false;
+  const router = createApiRouter([
+    { path: '/api/trips/:tripId', handler: () => { called = true; } },
+  ]);
+  const res = createResponse();
+
+  await router({ url: '/api/trips/%E0%A4%A', query: {} }, res);
+
+  assert.equal(res.statusCode, 400);
+  assert.equal(called, false);
+});

@@ -150,10 +150,25 @@ export async function requireTripMember(req, res, tripId, options = {}) {
     return null;
   }
 
+  // Un tripId mal formado es un 400 explícito, no una excepción sin capturar
+  // (que terminaba en 500 crudo en los handlers que llaman esto fuera del try).
+  let tripObjectId;
+  let userObjectId;
+  try {
+    tripObjectId = toObjectId(tripId, 'tripId');
+    userObjectId = toObjectId(user.userId, 'userId');
+  } catch (cause) {
+    const error = new AuthError('Viaje inválido.', 400);
+    if (res) {
+      sendAuthError(res, error);
+      return null;
+    }
+    throw cause;
+  }
+
   const trips = await getTripsCollection();
-  const userObjectId = toObjectId(user.userId, 'userId');
   const trip = await trips.findOne({
-    _id: toObjectId(tripId, 'tripId'),
+    _id: tripObjectId,
     'members.userId': userObjectId,
   });
 

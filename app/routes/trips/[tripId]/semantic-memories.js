@@ -2,6 +2,7 @@ import { applyCors } from '../../../lib/cors.js';
 import { requireTripMember, requireUser } from '../../../lib/platformAuth.js';
 import { createSemanticMemoryRepository } from '../../../lib/platformMemory.js';
 import { getBaseStory } from '../../../lib/platformStories.js';
+import { ValidationError } from '../../../lib/platformErrors.js';
 
 const BODY_KEYS = [
   'outcome', 'lifecycle', 'type', 'origin', 'occurredAt', 'scope', 'decisionRef',
@@ -102,10 +103,19 @@ export function createSemanticMemoriesHandler(dependencies = {}) {
     const tripId = req.query?.tripId;
     if (!safeId(tripId)) return invalid(res);
 
-    const user = await authenticate(req, res);
-    if (!user) return;
-    const context = await authorizeTrip(req, res, tripId);
-    if (!context) return;
+    // La autorización convierte tripId a ObjectId: un id con forma válida para
+    // safeId pero que no es ObjectId lanzaba fuera de todo try → 500 crudo.
+    let user;
+    let context;
+    try {
+      user = await authenticate(req, res);
+      if (!user) return;
+      context = await authorizeTrip(req, res, tripId);
+      if (!context) return;
+    } catch (error) {
+      if (error instanceof ValidationError) return invalid(res);
+      return unavailable(res);
+    }
     const ownerUserId = String(user.userId);
     if (String(context.user?.userId) !== ownerUserId || String(context.trip?._id) !== tripId) {
       return res.status(403).json({ error: 'Sin acceso.' });
