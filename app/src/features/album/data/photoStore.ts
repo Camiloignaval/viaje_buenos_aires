@@ -7,6 +7,8 @@
 // ~5-10MB de cuota total. IndexedDB es asíncrono, guarda Blob nativos (sin la
 // expansión ~33% de base64) y el cupo real es muchísimo mayor.
 
+import { compressPhoto } from "./compressPhoto";
+
 const DB_NAME = "aurora-photos";
 const DB_VERSION = 1;
 const STORE_NAME = "photos";
@@ -23,7 +25,9 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 /** Guarda un Blob y devuelve el id generado para referenciarlo desde `photos[]` de una Memoria. */
-export async function savePhotoBlob(blob: Blob): Promise<string> {
+export async function savePhotoBlob(original: Blob): Promise<string> {
+  // Se comprime antes de guardar: es lo que después se sube en el sync.
+  const blob = await compressPhoto(original);
   const db = await openDb();
   const id = crypto.randomUUID();
   await new Promise<void>((resolve, reject) => {

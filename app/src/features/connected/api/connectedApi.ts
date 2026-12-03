@@ -5,11 +5,15 @@
 import { platformRequest } from "@/services/platformClient";
 import type { ConnectedStory, TripMediaItem } from "../types";
 
-/** Contenido de una story por su id (ver lib/platformStories.js). 404 si no existe. */
-export function getStory(storyId: string) {
-  return platformRequest<{ story: ConnectedStory | null }>(
-    `/api/stories/${encodeURIComponent(storyId)}`,
-  );
+/**
+ * Historia del viaje. Con `tripId` usa la ruta del propio viaje (solo miembros);
+ * sin él, la ruta por id de historia. 404 si todavía no está lista.
+ */
+export function getStory(storyId: string, tripId?: string | null) {
+  const path = tripId
+    ? `/api/trips/${encodeURIComponent(tripId)}/story`
+    : `/api/stories/${encodeURIComponent(storyId)}`;
+  return platformRequest<{ story: ConnectedStory | null }>(path);
 }
 
 /** Media (fotos/videos) subida al viaje, más reciente primero. */

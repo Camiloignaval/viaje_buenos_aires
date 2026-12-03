@@ -93,7 +93,7 @@ export function resolveTravelPreparations(
     notes.push({
       id: "prep-money",
       category: "money",
-      text: `La moneda local es el ${currencyName} (${context.currency}). Alaia muestra los precios locales y su referencia para vos.`,
+      text: `La moneda local es el ${currencyName} (${context.currency}). Alaia muestra los precios locales y su referencia para ti.`,
     });
   }
 

@@ -91,3 +91,40 @@
 4. **Pulido del wizard y post-viaje** (sección 5, V7–V10).
 
 Variables de entorno nuevas que harían falta: `ADMIN_NOTIFICATION_EMAIL` (ya existe), `ADMIN_API_TOKEN` o `ADMIN_EMAILS`, `ENABLE_TRIP_REQUEST_NOTIFICATIONS`.
+
+---
+
+## 7. Estado tras la implementación (2026-12-03)
+
+Implementado en la rama `chore/auditoria-ux-ui`: secciones 2 a 5 casi completas. Tests: 372 de node + 1195 de Vitest en verde; build OK.
+
+### Cómo se crea ahora la historia de un viaje nuevo
+
+1. El viajero crea el viaje en el wizard. Ve: "Estamos preparando su historia. Les avisaremos por correo cuando esté lista."
+2. Te llega un correo a `ADMIN_NOTIFICATION_EMAIL` con el resumen, **el prompt completo** y el JSON del viaje (también adjunto como `trip-<id>.json`).
+3. Pegas el prompt en Claude o ChatGPT y copias el JSON que devuelve.
+4. Abres `/admin.html` (Alaia Studio), pones el token, eliges el viaje pendiente, pegas el JSON → **Validar** → **Publicar en este viaje**.
+5. Los viajeros reciben "Tu historia ya está lista" y la portada del viaje se abre.
+
+### Configuración necesaria en Vercel
+
+| Variable | Para qué |
+|---|---|
+| `ADMIN_NOTIFICATION_EMAIL` | Dónde llega el correo con el brief |
+| `ADMIN_API_TOKEN` | Token para publicar desde Studio (largo y aleatorio) |
+| `ADMIN_EMAILS` | Alternativa: emails con sesión que pueden publicar |
+| `APP_BASE_URL` | Origen permitido por CORS e invitaciones |
+| `ALAIA_ADMIN_PASSWORD` | Endpoint legacy de historias (si falta, queda cerrado) |
+| `ENABLE_TRIP_REQUEST_NOTIFICATIONS` | Opcional, por defecto `true` |
+
+### Pasos manuales en MongoDB Atlas
+
+- Borrar el índice viejo `tripId_1_legacyId_1` de `memories` (lo reemplaza `trip_legacy_unique_partial`).
+- Si hay emails duplicados en `users` o `authCodes`, deduplicar: si no, los índices únicos no se crean (queda un aviso en logs).
+
+### Pendiente
+
+- Borrado real de recuerdos (hoy "Guardar aparte"): requiere tombstones en el sync.
+- TTL en `authCodes` y CSP en `vercel.json`.
+- La guía legacy (`index.html` de la raíz) llama a endpoints eliminados (`/api/memories`, `/api/upload`); solo afecta si se configura su `API_BASE`.
+- Probar el flujo completo con backend real (login, correo, publicación): en local no hay backend.
