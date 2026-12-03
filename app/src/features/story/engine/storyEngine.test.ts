@@ -67,7 +67,7 @@ describe("getStoryView", () => {
 
   it("currentMode es epilogue cuando los capítulos regulares están completos y el especial no", () => {
     const view = getStoryView(fixturePackage(), {
-      now: "2026-07-20",
+      now: "2026-07-19",
       chapterStatuses: {
         "chapter-1": ChapterStatus.COMPLETED,
         "chapter-2": ChapterStatus.COMPLETED,
@@ -78,6 +78,39 @@ describe("getStoryView", () => {
     expect(view.visibleChapter?.status).toBe(ChapterStatus.LOCKED);
     expect(view.specialChapterStatus).toBe(ChapterStatus.LOCKED);
     expect(view.memoryModeAvailable).toBe(false);
+  });
+
+  it("tras el viaje entra en modo libro: memory_mode sin cierres forzados", () => {
+    const view = getStoryView(fixturePackage(), {
+      now: "2026-07-20",
+      chapterStatuses: { "chapter-1": ChapterStatus.STARTED },
+    });
+    expect(view.currentMode).toBe(StoryMode.MEMORY_MODE);
+    expect(view.bookMode).toBe(true);
+    expect(view.memoryModeAvailable).toBe(true);
+    expect(view.visibleChapter).toBe(null);
+    // El día 2 nunca quedó atrapado detrás de un cierre que nadie hizo.
+    expect(view.availableChapters).toEqual(["chapter-1", "chapter-2"]);
+    expect(view.lockedChapters).toEqual([]);
+    // El epílogo conserva su propia fecha.
+    expect(view.specialChapterStatus).toBe(ChapterStatus.LOCKED);
+
+    const later = getStoryView(fixturePackage(), { now: "2026-12-01" });
+    expect(later.specialChapterStatus).toBe(ChapterStatus.AVAILABLE);
+  });
+
+  it("durante el viaje no hay modo libro", () => {
+    const view = getStoryView(fixturePackage(), { now: "2026-07-19" });
+    expect(view.bookMode).toBe(false);
+  });
+
+  it("respeta la zona del viaje para decidir que el viaje terminó", () => {
+    // 2026-07-20T01:00Z todavía es 19 de julio en Buenos Aires (UTC-3).
+    const view = getStoryView(fixturePackage(), {
+      now: new Date("2026-07-20T01:00:00Z"),
+      timezone: "America/Argentina/Buenos_Aires",
+    });
+    expect(view.bookMode).toBe(false);
   });
 
   it("currentMode es memory_mode cuando el capítulo especial está completado", () => {

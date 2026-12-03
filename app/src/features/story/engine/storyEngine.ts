@@ -8,6 +8,7 @@ import {
   getChapterReferenceCalendarDate,
   countdownAnchorForCalendarDate,
   calendarOrdinal,
+  isStoryFinished,
   ChapterStatus,
 } from "./storyProgress";
 import { StoryMode } from "./types";
@@ -40,6 +41,7 @@ interface ModeArgs {
   specialChapter: SpecialChapter | null;
   progress: ChapterStatuses;
   completedCount: number;
+  storyFinished: boolean;
 }
 
 function resolveCurrentMode({
@@ -47,12 +49,19 @@ function resolveCurrentMode({
   specialChapter,
   progress,
   completedCount,
+  storyFinished,
 }: ModeArgs): StoryModeValue {
   const firstChapterStatus = progress[orderedChapters[0].id];
   const allRegularCompleted = completedCount === orderedChapters.length;
 
   if (firstChapterStatus === ChapterStatus.LOCKED) {
     return StoryMode.PRE_TRIP;
+  }
+  // Modo libro: tras la última fecha del viaje la historia se lee como un libro
+  // completo — sin ceremonias de cierre obligatorias. COMPLETED queda como marca
+  // editorial ("Vivido"), no como llave.
+  if (storyFinished) {
+    return StoryMode.MEMORY_MODE;
   }
   if (!allRegularCompleted) {
     return StoryMode.IN_PROGRESS;
@@ -160,11 +169,13 @@ export function getStoryView(
     }
   }
 
+  const storyFinished = isStoryFinished(storyPackage, context.now, context.timezone);
   const currentMode = resolveCurrentMode({
     orderedChapters,
     specialChapter,
     progress,
     completedCount: completedChapters.length,
+    storyFinished,
   });
 
   return {
@@ -187,5 +198,6 @@ export function getStoryView(
     }),
     specialChapterStatus: specialChapter ? progress[specialChapter.id] : null,
     memoryModeAvailable: currentMode === StoryMode.MEMORY_MODE,
+    bookMode: storyFinished,
   };
 }

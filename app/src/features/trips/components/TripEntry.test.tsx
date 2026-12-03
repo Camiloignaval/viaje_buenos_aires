@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { TripEntry } from "./TripEntry";
+import { TripsIndex } from "./TripsIndex";
 import type { Trip } from "../types";
 
 const BASE_TRIP: Trip = {
@@ -135,5 +136,48 @@ describe("TripEntry", () => {
     );
 
     expect(screen.getByRole("link", { name: /luna de miel/i })).toHaveAttribute("href", "/trips/1");
+  });
+
+  it("un viaje terminado se presenta como libro: fechas y 'Abrir el libro'", () => {
+    const { container } = renderEntry(
+      <TripEntry
+        trip={{ ...BASE_TRIP, startDateTime: "2026-07-18T09:30", endDateTime: "2026-07-21T22:00" }}
+        index={0}
+        now={new Date("2026-09-01T12:00:00-03:00")}
+        featured
+      />,
+    );
+    expect(screen.getByText("Su libro")).toBeInTheDocument();
+    expect(screen.getByText("Abrir el libro →")).toBeInTheDocument();
+    expect(container.querySelector(".trip-entry-dates")?.textContent).toMatch(/julio/);
+    expect(container.querySelector(".trip-entry--book")).not.toBeNull();
+  });
+});
+
+describe("TripsIndex", () => {
+  it("separa los viajes terminados como libros, después de los que vienen", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-09-01T12:00:00-03:00"));
+    try {
+      renderEntry(
+        <TripsIndex
+          trips={[
+            { ...BASE_TRIP, id: "past", title: "Buenos Aires", startDateTime: "2026-07-18T09:30", endDateTime: "2026-07-21T22:00" },
+            { ...BASE_TRIP, id: "next", title: "Mendoza", startDateTime: "2026-12-18T09:30", endDateTime: "2026-12-21T22:00" },
+          ]}
+        />,
+      );
+      const books = screen.getByRole("region", { name: "Libros vividos" });
+      expect(within(books).getByRole("link", { name: /Buenos Aires/ })).toBeInTheDocument();
+      expect(within(books).queryByRole("link", { name: /Mendoza/ })).toBeNull();
+      expect(screen.getByRole("link", { name: /Mendoza/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sin viajes terminados conserva el índice único", () => {
+    renderEntry(<TripsIndex trips={[BASE_TRIP]} />);
+    expect(screen.queryByRole("region", { name: "Libros vividos" })).toBeNull();
   });
 });

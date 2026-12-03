@@ -256,6 +256,30 @@ interface ChapterStatusArgs {
   isEntryChapter?: boolean;
   /** Inicio real del viaje (`trip.startDateTime`); solo aplica al capítulo de entrada. */
   tripStartDateTime?: string;
+  /**
+   * El viaje ya terminó (modo libro): ningún capítulo queda atrapado detrás de un
+   * cierre que nadie hizo. Solo cuenta la fecha propia de cada capítulo.
+   */
+  storyFinished?: boolean;
+}
+
+/**
+ * El viaje terminó cuando el día de hoy (en la zona del viaje) ya es posterior a
+ * `travelDates.end`. Desde ahí la historia se lee como un libro.
+ */
+export function isStoryFinished(
+  storyPackage: StoryPackage,
+  now: Date | string,
+  timezoneOverride?: string,
+): boolean {
+  const end = storyPackage.metadata?.travelDates?.end;
+  if (!end) return false;
+  try {
+    const timezone = resolveStoryTimezone(storyPackage, timezoneOverride);
+    return calendarOrdinal(calendarDateFrom(now, timezone)) > calendarOrdinal(calendarDateFrom(end));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -272,6 +296,7 @@ export function getChapterStatus({
   timezone,
   isEntryChapter = false,
   tripStartDateTime,
+  storyFinished = false,
 }: ChapterStatusArgs): ChapterStatusValue {
   if (
     priorStatus === ChapterStatus.STARTED ||
@@ -291,9 +316,15 @@ export function getChapterStatus({
         : unlockRule.localTime
           ? isLocalUnlockReached(now, referenceDate, unlockRule.localTime, timezone)
           : isCalendarOnOrAfter(now, referenceDate, timezone);
+  // El gate "capítulo previo completado" solo ordena el día de hoy y los que
+  // vienen. Un día cuya fecha ya pasó nunca queda atrapado porque nadie cerró
+  // el anterior (Art. 3: no hay deuda por completar); tampoco tras el viaje.
+  const referenceDayPassed = calendarDaysBetween(referenceDate, now, timezone) > 0;
   const previousSatisfied =
     !unlockRule.requiresPreviousChapterCompleted ||
-    previousChapterCompleted === true;
+    previousChapterCompleted === true ||
+    referenceDayPassed ||
+    storyFinished;
 
   return dateSatisfied && previousSatisfied
     ? ChapterStatus.AVAILABLE
@@ -308,6 +339,7 @@ export function getStoryProgress(
   { now, chapterStatuses = {}, timezone: timezoneOverride, tripStartDateTime }: StoryContext,
 ): ChapterStatuses {
   const timezone = resolveStoryTimezone(storyPackage, timezoneOverride);
+  const storyFinished = isStoryFinished(storyPackage, now, timezoneOverride);
   const orderedChapters = [...storyPackage.chapters].sort(
     (a, b) => a.order - b.order,
   );
@@ -326,6 +358,7 @@ export function getStoryProgress(
       // conserva su ritmo editorial diario (localTime + capítulo previo completado).
       isEntryChapter: index === 0,
       tripStartDateTime,
+      storyFinished,
     });
     progress[chapter.id] = status;
     previousChapterCompleted = status === ChapterStatus.COMPLETED;
@@ -339,6 +372,7 @@ export function getStoryProgress(
       previousChapterCompleted,
       priorStatus: chapterStatuses[storyPackage.specialChapter.id],
       timezone,
+      storyFinished,
     });
   }
 

@@ -2,6 +2,7 @@ import { useExperienceCtx } from "./experienceContext";
 import { buildChapterSummary } from "../lib/chapterSummary";
 import type { ChapterSummaryEntry } from "../lib/chapterSummary";
 import {
+  BOOK_OPEN_LABEL,
   CHAPTER_INDEX_MARKER,
   formatChapterDate,
   openChapterLabel,
@@ -42,9 +43,10 @@ function ChapterIndexContent({
 // Espejo de renderChapterList. Tabla de contenidos de un libro — un capítulo
 // futuro solo muestra su fecha (nunca su título), nunca un spoiler.
 export function ChapterList({ extraClass = "" }: { extraClass?: string }) {
-  const { view, storyPackage, interactive, actions, now } = useExperienceCtx();
+  const { view, storyPackage, interactive, actions, now, tripTimezone } = useExperienceCtx();
   const entries = buildChapterSummary(view, storyPackage);
-  const today = calendarDateFrom(now, resolveStoryTimezone(storyPackage));
+  // "Hoy" se decide en la zona del viaje conectado (si existe), no solo en la del package.
+  const today = calendarDateFrom(now, resolveStoryTimezone(storyPackage, tripTimezone));
   const referenceDayOf = (id: string) => {
     const chapter = storyPackage.chapters.find((c) => c.id === id);
     return chapter ? getChapterReferenceCalendarDate(chapter, storyPackage) : null;
@@ -60,9 +62,12 @@ export function ChapterList({ extraClass = "" }: { extraClass?: string }) {
         const referenceDay = referenceDayOf(id);
         // Fechas de calendario YYYY-MM-DD: comparar strings es comparar fechas.
         const dateReached = referenceDay !== null && referenceDay <= today;
+        // En modo libro un día que nadie cerró no es deuda: queda "Abierto".
         const statusLine = isLocked
           ? teaserForChapter(order)
-          : openChapterLabel(status, referenceDay === today);
+          : view.bookMode && status !== ChapterStatus.COMPLETED
+            ? BOOK_OPEN_LABEL
+            : openChapterLabel(status, referenceDay === today);
         const className = [
           "chapter-index-item",
           `chapter-index-item-${status}`,
@@ -73,11 +78,27 @@ export function ChapterList({ extraClass = "" }: { extraClass?: string }) {
         const content = (
           <ChapterIndexContent entry={entry} label={label} statusLine={statusLine} />
         );
+        // La página abierta vuelve con su scroll; cualquier otro capítulo no
+        // bloqueado (un día vivido, o uno ya pasado) se abre para leerlo.
+        const isOpenPage = view.visibleChapter?.id === id;
+        const markCurrent = isOpenPage || (isCurrent && !view.visibleChapter && !view.bookMode);
+        const openThis = () => {
+          if (isOpenPage || !actions.openChapter) {
+            actions.resumeReading();
+          } else {
+            actions.openChapter(id);
+          }
+        };
+        const openLabel = isOpenPage
+          ? `Volver al capítulo ${toRoman(order)}`
+          : status === ChapterStatus.COMPLETED
+            ? `Releer el capítulo ${toRoman(order)}`
+            : `Abrir el capítulo ${toRoman(order)}`;
         return (
           <li
             key={id}
             className={className}
-            {...(isCurrent ? { "aria-current": "step" as const } : {})}
+            {...(markCurrent ? { "aria-current": "step" as const } : {})}
           >
             {isLocked && interactive ? (
               <button
@@ -94,13 +115,13 @@ export function ChapterList({ extraClass = "" }: { extraClass?: string }) {
               >
                 {content}
               </button>
-            ) : isCurrent && interactive ? (
+            ) : !isLocked && interactive ? (
               <button
                 type="button"
                 className="chapter-index-open"
                 data-chapter-id={id}
-                aria-label={`Volver al capítulo ${toRoman(order)}`}
-                onClick={() => actions.resumeReading()}
+                aria-label={openLabel}
+                onClick={openThis}
               >
                 {content}
               </button>

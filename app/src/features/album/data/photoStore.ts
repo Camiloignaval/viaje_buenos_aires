@@ -36,6 +36,18 @@ export async function savePhotoBlob(blob: Blob): Promise<string> {
   return id;
 }
 
+/** Borra el Blob de ese id (no falla si no existe). */
+export async function deletePhotoBlob(id: string): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
 /** Devuelve el Blob guardado para ese id, o null si no existe. */
 export async function loadPhotoBlob(id: string): Promise<Blob | null> {
   const db = await openDb();

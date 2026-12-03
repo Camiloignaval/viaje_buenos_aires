@@ -54,7 +54,10 @@ function ExperienceRuntime({
   tripStartDateTime?: string;
   contextualCompanion?: ProductiveAdaptiveJourneyState | null;
 }) {
-  const { value, appRef, revealSignature } = useExperience(storyPackage, scopeId, tripTimezone, tripStartDateTime);
+  // Con scopeId (tripId real) los recuerdos salen del teléfono por la sesión.
+  const { value, appRef, revealSignature } = useExperience(storyPackage, scopeId, tripTimezone, tripStartDateTime, {
+    tripSync: Boolean(scopeId),
+  });
   const productiveValue = scopeId ? {
     ...value,
     contextualCompanion,

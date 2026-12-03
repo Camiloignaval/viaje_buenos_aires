@@ -5,11 +5,27 @@ import { PlatformApiError } from "@/services/platformClient";
 
 const initial: PushPreferences = { enabled: false, beforeTrip: true, duringTrip: true, afterTrip: true, futureMemories: false };
 
+// "Ahora no" se recuerda en este dispositivo: no volvemos a insistir (Art. 3).
+export const PUSH_DISMISSED_KEY = "alaia:push-companion:dismissed";
+
+function readDismissed(): boolean {
+  try { return window.localStorage.getItem(PUSH_DISMISSED_KEY) === "1"; } catch { return false; }
+}
+
+function writeDismissed(value: boolean): void {
+  try {
+    if (value) window.localStorage.setItem(PUSH_DISMISSED_KEY, "1");
+    else window.localStorage.removeItem(PUSH_DISMISSED_KEY);
+  } catch { /* sin storage: el "ahora no" dura lo que dura la visita */ }
+}
+
+/** `eligible`: hay al menos un viaje que todavía no terminó (nada que acompañar si no). */
 export function PushCompanion({ eligible }: { eligible: boolean }) {
   const capabilities = getPwaCapabilities();
   const [preferences, setPreferences] = useState(initial);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dismissed, setDismissed] = useState(readDismissed);
   useEffect(() => { if (eligible) void getPushPreferences().then(({ preferences }) => setPreferences(preferences)).catch(() => undefined); }, [eligible]);
   if (!eligible || !capabilities.notifications || !capabilities.pushManager || !capabilities.serviceWorker) return null;
   const iosBrowser = capabilities.ios && !capabilities.standalone;
@@ -40,11 +56,29 @@ export function PushCompanion({ eligible }: { eligible: boolean }) {
     } catch { setMessage("No pudimos cambiar este ajuste ahora."); }
     finally { setBusy(false); }
   }
+  function dismiss() {
+    writeDismissed(true);
+    setDismissed(true);
+    setMessage("Está bien. No volveremos a insistir.");
+  }
+  function reconsider() {
+    writeDismissed(false);
+    setDismissed(false);
+    setMessage("");
+  }
+  // Tras "Ahora no" solo queda una línea discreta para volver si algún día lo quieren.
+  if (dismissed && !preferences.enabled) {
+    return <section className="personal-section pwa-companion pwa-companion--quiet" aria-labelledby="pwa-companion-title">
+      <h2 id="pwa-companion-title" className="personal-section-title">Acompañamiento</h2>
+      {message ? <p role="status">{message}</p> : null}
+      <button type="button" className="pwa-companion-secondary" onClick={reconsider}>Volver a ver el acompañamiento</button>
+    </section>;
+  }
   async function test() { setBusy(true); setMessage(""); try { await sendPushTest(); setMessage("La prueba fue enviada a tus dispositivos activos."); } catch { setMessage("No pudimos enviar una prueba ahora."); } finally { setBusy(false); } }
   return <section className="personal-section pwa-companion" aria-labelledby="pwa-companion-title">
     <h2 id="pwa-companion-title" className="personal-section-title">Acompañamiento</h2>
     <p>Solo aparecerá cuando haya algo que valga la pena recordar.</p>
-    {iosBrowser ? <p>Para activarlo en iPhone o iPad, instala Alaia y ábrela desde la pantalla de inicio.</p> : preferences.enabled ? <><div className="pwa-companion-actions"><button type="button" onClick={() => void test()} disabled={busy}>Enviar una prueba</button><button type="button" onClick={() => void revoke()} disabled={busy}>Desactivar</button></div><button type="button" className="pwa-companion-secondary" onClick={() => void savePushPreferences({ ...preferences, futureMemories: !preferences.futureMemories }).then(({ preferences }) => setPreferences(preferences))}>{preferences.futureMemories ? "No guardar recuerdos futuros" : "Permitir recuerdos futuros"}</button></> : <div className="pwa-companion-actions"><button type="button" onClick={() => void enable()} disabled={busy || Notification.permission === "denied"}>Permitir acompañamiento</button><button type="button" onClick={() => setMessage("Está bien. No volveremos a insistir.")}>Ahora no</button></div>}
+    {iosBrowser ? <p>Para activarlo en iPhone o iPad, instala Alaia y ábrela desde la pantalla de inicio.</p> : preferences.enabled ? <><div className="pwa-companion-actions"><button type="button" onClick={() => void test()} disabled={busy}>Enviar una prueba</button><button type="button" onClick={() => void revoke()} disabled={busy}>Desactivar</button></div><button type="button" className="pwa-companion-secondary" onClick={() => void savePushPreferences({ ...preferences, futureMemories: !preferences.futureMemories }).then(({ preferences }) => setPreferences(preferences))}>{preferences.futureMemories ? "No avisar de recuerdos más adelante" : "Avisar de recuerdos más adelante"}</button></> : <div className="pwa-companion-actions"><button type="button" onClick={() => void enable()} disabled={busy || Notification.permission === "denied"}>Permitir acompañamiento</button><button type="button" onClick={dismiss}>Ahora no</button></div>}
     {message && <p role="status">{message}</p>}
   </section>;
 }

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   memoriesKey,
   createNoteMemory,
+  createNoteMemoryReporting,
   loadMemories,
   toggleFavorite,
   archiveMemory,
@@ -114,6 +115,21 @@ describe("memoryStore", () => {
       },
     };
     expect(() => createNoteMemory("story-a", "chapter-1", null, "Una nota.", { storage })).not.toThrow();
+  });
+
+  it("createNoteMemoryReporting informa si el recuerdo quedó guardado", () => {
+    const failing: KeyValueStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+    expect(createNoteMemoryReporting("story-a", "chapter-1", null, "Una nota.", { storage: failing }).saved).toBe(false);
+
+    const storage = fakeStorage();
+    const result = createNoteMemoryReporting("story-a", "chapter-1", null, "Una nota.", { storage });
+    expect(result.saved).toBe(true);
+    expect(loadMemories("story-a", storage).map((m) => m.id)).toEqual([result.memory.id]);
   });
 
   it("Épica 5: createNoteMemory guarda updatedAt igual a createdAt al crearse", () => {

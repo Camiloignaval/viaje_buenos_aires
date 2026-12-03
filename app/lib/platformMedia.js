@@ -100,7 +100,7 @@ export function normalizeMediaUploadInput(input = {}) {
     throw new Error('MediaAsset type debe ser image o video.');
   }
   if (!dataUrl.startsWith(`data:${type}/`)) {
-    throw new Error(type === USER_MEDIA_TYPES.image ? 'Imagen inv?lida o faltante.' : 'Video inv?lido o faltante.');
+    throw new Error(type === USER_MEDIA_TYPES.image ? 'Imagen inválida o faltante.' : 'Video inválido o faltante.');
   }
 
   return { type, dataUrl, memoryLegacyId };

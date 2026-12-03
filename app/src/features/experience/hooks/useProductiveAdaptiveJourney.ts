@@ -3,6 +3,7 @@ import type { User } from "@/features/auth/types";
 import { acceptMemoryCandidate } from "@/features/context-engine/memory";
 import type { StoryPackage, StoryView } from "@/features/story/engine/types";
 import type { Trip } from "@/features/trips/types";
+import { safeTripTemporalState } from "@/features/trips/lib/countdown";
 import { getPushPreferences } from "@/features/pwa/pushApi";
 import { persistSemanticMemory } from "../api/semanticMemoryApi";
 import { composeFirstRealExperience } from "../firstRealExperience";
@@ -25,6 +26,20 @@ import {
   type VisibleDeliveryStorage,
 } from "../lib/visibleDeliverySession";
 import { useAdaptiveJourney } from "./useAdaptiveJourney";
+
+/** El día de hoy (en el destino) ya es posterior al último día del viaje. */
+export function tripHasEnded(trip: Trip, instant: string | Date | null | undefined): boolean {
+  if (!trip.endDateTime || typeof trip.destination !== "object" || !trip.destination.timezone) return false;
+  const now = instant ? new Date(instant) : new Date();
+  if (Number.isNaN(now.getTime())) return false;
+  const state = safeTripTemporalState(
+    now,
+    trip.startDateTime ?? trip.endDateTime,
+    trip.endDateTime,
+    trip.destination.timezone,
+  );
+  return state?.kind === "just-finished" || state?.kind === "memory";
+}
 
 const browserSessionStorage: VisibleDeliveryStorage = Object.freeze({ getStorage: () => window.sessionStorage });
 
@@ -119,6 +134,12 @@ export function useProductiveAdaptiveJourney(source: ProductiveAdaptiveJourneySo
           }
           if (stored.document.receipts.some(({ state: receiptState }) => receiptState === "expired")) {
             observeVisibleExperience(observer, "delivery_expired");
+          }
+          // Un viaje terminado ya es un libro: el compañero contextual (clima,
+          // moneda, momentos del día) se abstiene. No hay nada que acompañar ahí.
+          if (tripHasEnded(snapshot.trip, adaptive.logicalInstant)) {
+            observeVisibleExperience(observer, "contextual_silence");
+            return settled(null, observer);
           }
           const delivery = toVisibleDeliveryCompanionSnapshot(stored.document);
           const { preferences } = await getPushPreferences();

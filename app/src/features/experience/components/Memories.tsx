@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useExperienceCtx } from "./experienceContext";
 import { MemoryLightbox } from "./MemoryLightbox";
@@ -322,10 +322,12 @@ export function SavedMemory({ memory, dateLabel }: { memory: Memory; dateLabel?:
         >
           {mode === "confirming-delete" ? (
             <>
-              <p>¿Eliminar este recuerdo? Puedes conservarlo.</p>
+              {/* Honesto (Art. 11): esto archiva, no borra. El sync no tiene
+                  borrado real todavía, así que no lo llamamos "Eliminar". */}
+              <p>¿Guardar este recuerdo aparte? Deja de verse en el libro, pero no se borra.</p>
               <div className="memory-whisper-actions">
-                <button type="button" onClick={closeWhisper}>Conservar</button>
-                <button type="button" onClick={() => actions.archiveMemory(memory.id)}>Eliminar</button>
+                <button type="button" onClick={closeWhisper}>Dejarlo aquí</button>
+                <button type="button" onClick={() => actions.archiveMemory(memory.id)}>Guardar aparte</button>
               </div>
             </>
           ) : (
@@ -344,7 +346,7 @@ export function SavedMemory({ memory, dateLabel }: { memory: Memory; dateLabel?:
                 }}>{G_STACK}</button>
               ) : null}
               <button type="button" className="memory-mark" aria-label="compartirlo aparte" title="Compartir" onClick={shareMemory}>{G_SEND}</button>
-              <button type="button" className="memory-mark" aria-label="eliminar el recuerdo" title="Eliminar" onClick={() => setMode("confirming-delete")}>{G_PEEL}</button>
+              <button type="button" className="memory-mark" aria-label="guardar aparte el recuerdo" title="Guardar aparte" onClick={() => setMode("confirming-delete")}>{G_PEEL}</button>
               <button type="button" className="memory-mark" aria-label="seguir leyendo" title="Seguir leyendo" onClick={closeWhisper}>{G_CLOSE}</button>
             </div>
           )}
@@ -472,16 +474,32 @@ export function MemoryInvitation({
   const photoBtnRef = useRef<HTMLButtonElement>(null);
   const canSettle = note.trim().length > 0 || staged.length > 0;
 
+  const [saveFailed, setSaveFailed] = useState(false);
+
+  // Guarda y, si el teléfono no aceptó el recuerdo (cuota llena, modo privado),
+  // lo deja tal cual en la hoja con un aviso suave para reintentar.
+  const settle = useCallback(() => {
+    savingRef.current = true;
+    setSettling(true);
+    setSaveFailed(false);
+    const onFailure = () => {
+      savingRef.current = false;
+      setSettling(false);
+      setSaveFailed(true);
+    };
+    void Promise.resolve(actions.createMemory(chapterId, activityId, note.trim()))
+      .then((saved) => {
+        if (saved === false) onFailure();
+      })
+      .catch(onFailure);
+  }, [actions, activityId, chapterId, note]);
+
   // Se asienta sola: sin botón guardar, al reposar la escritura una línea.
   useEffect(() => {
     if (!writing || !canSettle || savingRef.current) return;
-    const timer = setTimeout(() => {
-      savingRef.current = true;
-      setSettling(true);
-      actions.createMemory(chapterId, activityId, note.trim());
-    }, 900);
+    const timer = setTimeout(settle, 900);
     return () => clearTimeout(timer);
-  }, [actions, activityId, canSettle, chapterId, note, staged.length, writing]);
+  }, [settle, canSettle, staged.length, writing]);
 
   // Autogrow real: la línea crece con el contenido, sin altura fija ni scroll
   // hasta un máximo. Fallback aislado en React, sin dependencias, estable en mobile.
@@ -606,9 +624,18 @@ export function MemoryInvitation({
           </button>
         </div>
       </div>
-      <p className="memory-settling-status" aria-live="polite">
-        {settling ? "El recuerdo se está asentando en la hoja." : "Se asentará solo cuando haya una línea o una foto."}
-      </p>
+      {saveFailed ? (
+        <p className="memory-settling-status memory-save-failed" role="status" aria-live="polite">
+          No pudimos guardar este recuerdo en el teléfono. Sigue aquí; inténtalo de nuevo.{" "}
+          <button type="button" className="memory-sync-retry" onClick={settle}>
+            Intentar de nuevo
+          </button>
+        </p>
+      ) : (
+        <p className="memory-settling-status" aria-live="polite">
+          {settling ? "El recuerdo se está asentando en la hoja." : "Se asentará solo cuando haya una línea o una foto."}
+        </p>
+      )}
       {hiddenFileInput}
     </div>
   );

@@ -379,4 +379,10 @@ export interface StoryView {
   nextUnlock: NextUnlock | null;
   specialChapterStatus: ChapterStatusValue | null;
   memoryModeAvailable: boolean;
+  /**
+   * El viaje ya terminó (hoy es posterior a `travelDates.end` en la zona del
+   * viaje): la historia se lee como libro — todos los capítulos con fecha
+   * alcanzada, el epílogo y la carta final quedan a mano sin cierres forzados.
+   */
+  bookMode?: boolean;
 }
