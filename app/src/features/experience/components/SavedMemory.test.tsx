@@ -77,7 +77,7 @@ describe("SavedMemory — objeto guardado silencioso", () => {
     expect(within(whisper).getByRole("button", { name: "retocar la línea" })).toBeInTheDocument();
     expect(within(whisper).getByRole("button", { name: "sumar una foto" })).toBeInTheDocument();
     expect(within(whisper).getByRole("button", { name: "compartirlo aparte" })).toBeInTheDocument();
-    expect(within(whisper).getByRole("button", { name: "eliminar el recuerdo" })).toBeInTheDocument();
+    expect(within(whisper).getByRole("button", { name: "guardar aparte el recuerdo" })).toBeInTheDocument();
   });
 
   it("el ancla del estuche alterna entre abrir y cerrar", async () => {
@@ -153,18 +153,21 @@ describe("SavedMemory — objeto guardado silencioso", () => {
     );
   });
 
-  it("eliminar siempre confirma en diálogo y Escape conserva", async () => {
+  it("guardar aparte confirma con copy honesto (archiva, no borra) y Escape conserva", async () => {
     const { user, actions } = renderSaved(makeMemory());
     await user.click(screen.getByRole("button", { name: "Opciones del recuerdo" }));
-    await user.click(screen.getByRole("button", { name: "eliminar el recuerdo" }));
-    expect(screen.getByText("¿Eliminar este recuerdo? Puedes conservarlo.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Conservar" })).toHaveFocus());
+    await user.click(screen.getByRole("button", { name: "guardar aparte el recuerdo" }));
+    expect(
+      screen.getByText("¿Guardar este recuerdo aparte? Deja de verse en el libro, pero no se borra."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eliminar" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Dejarlo aquí" })).toHaveFocus());
     await user.keyboard("{Escape}");
     expect(actions.archiveMemory).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog", { name: "Opciones discretas del recuerdo" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Opciones del recuerdo" }));
-    await user.click(screen.getByRole("button", { name: "eliminar el recuerdo" }));
-    await user.click(screen.getByRole("button", { name: "Eliminar" }));
+    await user.click(screen.getByRole("button", { name: "guardar aparte el recuerdo" }));
+    await user.click(screen.getByRole("button", { name: "Guardar aparte" }));
     expect(actions.archiveMemory).toHaveBeenCalledWith("mem-1");
   });
 

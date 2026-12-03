@@ -50,6 +50,27 @@ describe("ceremonia editorial del recuerdo", () => {
     expect(actions.createMemory).toHaveBeenCalledWith("chapter-1", "activity-1", "La caminata sin apuro.");
   });
 
+  it("si el teléfono no guarda el recuerdo, lo conserva en la hoja con un aviso suave", async () => {
+    vi.useFakeTimers();
+    const { actions } = renderWithExperience(<MemoryInvitation chapterId="chapter-1" activityId="activity-1" />);
+    (actions.createMemory as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    fireEvent.click(screen.getByRole("button", { name: "Escribir un recuerdo de este momento" }));
+    const line = screen.getByRole("textbox", { name: "Escribir lo que quieren recordar de este momento" });
+    fireEvent.change(line, { target: { value: "La caminata sin apuro." } });
+    await act(async () => {
+      vi.advanceTimersByTime(901);
+    });
+    expect(screen.getByText(/No pudimos guardar este recuerdo en el teléfono/)).toBeInTheDocument();
+    expect(line).toHaveValue("La caminata sin apuro.");
+
+    (actions.createMemory as ReturnType<typeof vi.fn>).mockResolvedValue(true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Intentar de nuevo" }));
+    });
+    expect(actions.createMemory).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/No pudimos guardar/)).toBeNull();
+  });
+
   it("se puede cerrar sin guardar y vuelve a la hoja en espera", () => {
     const { actions } = renderWithExperience(<MemoryInvitation chapterId="chapter-1" activityId="activity-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Escribir un recuerdo de este momento" }));
