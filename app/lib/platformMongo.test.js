@@ -30,13 +30,15 @@ test('ensurePlatformIndexes crea users.email y authCodes.email únicos y trips.m
     await ensurePlatformIndexes(db, { logger });
     await ensurePlatformIndexes(db, { logger });
 
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 5);
     assert.deepEqual(
-      calls.map(({ name, key, options }) => [name, key, Boolean(options.unique)]),
+      calls.map(({ name, key, options }) => [name, key, Boolean(options.unique), options.expireAfterSeconds]),
       [
-        ['users', { email: 1 }, true],
-        ['authCodes', { email: 1 }, true],
-        ['trips', { 'members.userId': 1 }, false],
+        ['users', { email: 1 }, true, undefined],
+        ['authCodes', { email: 1 }, true, undefined],
+        ['trips', { 'members.userId': 1 }, false, undefined],
+        ['authCodes', { expiresAt: 1 }, false, 0],
+        ['clientErrors', { createdAt: 1 }, false, 60 * 60 * 24 * 30],
       ],
     );
     assert.equal(warnings.length, 1, 'un índice fallido solo avisa');
@@ -61,6 +63,7 @@ test('PLATFORM_COLLECTIONS expone colecciones de plataforma y Etapa 5', () => {
     contextExchangeRates: 'contextExchangeRates',
     pushSubscriptions: 'pushSubscriptions',
     pushEvents: 'pushEvents',
+    clientErrors: 'clientErrors',
   });
 });
 

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   AUTH_CODE_LENGTH,
   authCodeExpiresAt,
+  authCodeExpiresAtMs,
+  authCodeNotExpiredFilter,
   deliverAuthCode,
   evaluateAuthCodeRequest,
   generateAuthCode,
@@ -112,6 +114,22 @@ test('hashAuthCode y verifyAuthCodeHash validan por email y código', () => {
   assert.equal(verifyAuthCodeHash('otro@example.com', '123456', hash, { secret: 'secret' }), false);
 });
 
-test('authCodeExpiresAt usa TTL de 10 minutos por defecto', () => {
-  assert.equal(authCodeExpiresAt({ now: new Date('2026-07-09T12:00:00Z').getTime() }), '2026-07-09T12:10:00.000Z');
+test('authCodeExpiresAt usa TTL de 10 minutos por defecto y devuelve Date (para el índice TTL)', () => {
+  const expiresAt = authCodeExpiresAt({ now: new Date('2026-07-09T12:00:00Z').getTime() });
+  assert.ok(expiresAt instanceof Date);
+  assert.equal(expiresAt.toISOString(), '2026-07-09T12:10:00.000Z');
+});
+
+test('authCodeNotExpiredFilter cubre expiresAt Date y string ISO heredado', () => {
+  const now = Date.parse('2026-07-09T12:00:00Z');
+  const filter = authCodeNotExpiredFilter(now);
+  assert.deepEqual(filter, {
+    $or: [
+      { expiresAt: { $gt: new Date(now) } },
+      { expiresAt: { $gt: '2026-07-09T12:00:00.000Z' } },
+    ],
+  });
+  assert.equal(authCodeExpiresAtMs('2026-07-09T12:10:00.000Z'), now + 600_000);
+  assert.equal(authCodeExpiresAtMs(new Date(now)), now);
+  assert.equal(authCodeExpiresAtMs('basura'), null);
 });
