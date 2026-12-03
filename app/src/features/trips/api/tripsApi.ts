@@ -16,6 +16,23 @@ export interface CreateTripInput {
   accommodation?: TripAccommodation;
   travelContext?: string;
   travelBudget?: TravelBudget;
+  /** Opcional: nombres de quienes viajan (máx. 8, ≤40 caracteres c/u). */
+  travelerNames?: string[];
+  /** Opcional: una fecha especial dentro del viaje. */
+  specialOccasion?: CreateTripSpecialOccasion;
+  /** Opcional: ritmo con el que quieren vivir los días. */
+  travelPace?: CreateTripTravelPace;
+}
+
+export type CreateTripSpecialOccasionKind = "birthday" | "anniversary" | "proposal" | "other";
+export type CreateTripTravelPace = "slow" | "balanced" | "intense";
+
+export interface CreateTripSpecialOccasion {
+  kind: CreateTripSpecialOccasionKind;
+  /** YYYY-MM-DD, dentro de las fechas del viaje. */
+  date?: string;
+  /** ≤140 caracteres. */
+  note?: string;
 }
 
 /** Viajes del usuario autenticado, ya ordenados por updatedAt desc en el server. */

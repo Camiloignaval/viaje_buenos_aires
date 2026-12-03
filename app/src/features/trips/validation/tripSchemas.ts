@@ -7,6 +7,11 @@ const DATETIME_LOCAL_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/;
 const TRAVEL_CONTEXT_MAX_LENGTH = 500;
 const MAX_TRAVEL_STYLES = 2;
+const MAX_EXPECTED_TRAVELERS = 50;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_TRAVELER_NAMES = 8;
+const TRAVELER_NAME_MAX_LENGTH = 40;
+const SPECIAL_OCCASION_NOTE_MAX_LENGTH = 140;
 
 export const tripDestinationSchema = z.object({
   countryCode: z.string().length(2, "El país del destino es inválido."),
@@ -35,6 +40,16 @@ export const travelBudgetSchema = z.object({
   style: z.literal("defined"),
 });
 
+export const specialOccasionSchema = z.object({
+  kind: z.enum(["birthday", "anniversary", "proposal", "other"], { error: "La fecha especial es inválida." }),
+  date: z.string().regex(DATE_PATTERN, "La fecha especial es inválida.").optional(),
+  note: z
+    .string()
+    .trim()
+    .max(SPECIAL_OCCASION_NOTE_MAX_LENGTH, `La nota puede tener hasta ${SPECIAL_OCCASION_NOTE_MAX_LENGTH} caracteres.`)
+    .optional(),
+});
+
 export const tripWizardSchema = z
   .object({
     title: z.string().trim().min(1, "El viaje necesita un título."),
@@ -44,9 +59,13 @@ export const tripWizardSchema = z
     travelCompanions: z.enum(["partner", "family", "friends", "coworkers", "solo", "other"], {
       error: "Cuéntanos quiénes viven esta historia contigo.",
     }),
-    expectedTravelers: z.number().int().min(1).max(50, "La cantidad de personas es inválida."),
+    expectedTravelers: z
+      .number()
+      .int("La cantidad de personas debe ser un número entero.")
+      .min(1, "La cantidad de personas es inválida.")
+      .max(MAX_EXPECTED_TRAVELERS, "La cantidad de personas es inválida."),
     travelReason: z.enum(
-      ["honeymoon", "birthday", "vacation", "celebration", "family_reunion", "work", "studies", "first_time"],
+      ["honeymoon", "birthday", "vacation", "celebration", "family_reunion", "work", "studies", "first_time", "anniversary", "other"],
       { error: "Cuéntanos qué los trae hasta aquí." },
     ),
     travelStyle: z
@@ -63,13 +82,39 @@ export const tripWizardSchema = z
       .max(TRAVEL_CONTEXT_MAX_LENGTH, `El contexto no puede superar los ${TRAVEL_CONTEXT_MAX_LENGTH} caracteres.`)
       .optional(),
     travelBudget: travelBudgetSchema.optional(),
+    travelerNames: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1, "Los nombres no pueden quedar vacíos.")
+          .max(TRAVELER_NAME_MAX_LENGTH, `Cada nombre puede tener hasta ${TRAVELER_NAME_MAX_LENGTH} caracteres.`),
+      )
+      .max(MAX_TRAVELER_NAMES, `Puedes contarnos hasta ${MAX_TRAVELER_NAMES} nombres.`)
+      .optional(),
+    specialOccasion: specialOccasionSchema.optional(),
+    travelPace: z.enum(["slow", "balanced", "intense"]).optional(),
   })
   .refine((values) => values.endDateTime > values.startDateTime, {
     message: "La vuelta debe ser después de la llegada.",
     path: ["endDateTime"],
   })
+  .refine((values) => !values.travelerNames || values.travelerNames.length <= values.expectedTravelers, {
+    message: "Hay más nombres que personas en el viaje.",
+    path: ["travelerNames"],
+  })
+  .refine(
+    (values) =>
+      !values.specialOccasion?.date ||
+      (values.specialOccasion.date >= values.startDateTime.slice(0, 10) &&
+        values.specialOccasion.date <= values.endDateTime.slice(0, 10)),
+    {
+      message: "La fecha especial tiene que estar dentro del viaje.",
+      path: ["specialOccasion", "date"],
+    },
+  )
   .refine((values) => values.travelBudgetStyle !== "defined" || values.travelBudget != null, {
-    message: "Indicá el monto y la moneda del presupuesto.",
+    message: "Indica el monto y la moneda del presupuesto.",
     path: ["travelBudget"],
   });
 

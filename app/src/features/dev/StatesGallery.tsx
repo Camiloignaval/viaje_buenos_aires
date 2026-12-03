@@ -380,6 +380,20 @@ export const GALLERY_STATES: Record<string, GalleryState> = {
     // título + partículas): no se envuelve en TripsFrame.
     render: () => <CreateTripWizard onCancel={noop} />,
   },
+  "create-trip-occasion": {
+    label: "Crear viaje · fecha especial (opcional)",
+    render: () => (
+      <CreateTripWizard
+        onCancel={noop}
+        initialStep="occasion"
+        initialData={{
+          startDateTime: "2026-07-18T09:30",
+          endDateTime: "2026-07-24T20:00",
+          specialOccasion: { kind: "birthday", date: "2026-07-20", note: "" },
+        }}
+      />
+    ),
+  },
   "onboarding-name": {
     label: "Alaia · onboarding (nombre)",
     render: () => (
@@ -503,6 +517,9 @@ export const GALLERY_STATES: Record<string, GalleryState> = {
           travelStyle: ["romantic", "gastronomic"],
           travelBudgetStyle: "balanced",
           accommodation: { type: "hotel", name: "Hotel Alaia, Palermo" },
+          travelerNames: ["Ana", "Tomás"],
+          specialOccasion: { kind: "anniversary", date: "2026-07-19", note: "Cinco años juntos" },
+          travelPace: "slow",
         }}
         onEditStep={noop}
         onBack={noop}

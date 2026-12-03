@@ -9,18 +9,20 @@ interface Props {
   onChange: (accommodation: TripAccommodation | null) => void;
   onBack: () => void;
   onNext: () => void;
+  /** Guarda type:"unknown" y avanza al paso siguiente en un solo gesto. */
+  onSkip: () => void;
 }
 
 // Campo opcional (spec 5): "Omitir por ahora" guarda type:"unknown" y avanza
-// igual que si hubiera elegido un alojamiento real.
-export function AccommodationStep({ countryCode, cityName, value, onChange, onBack, onNext }: Props) {
+// directo al paso siguiente — sin exigir además "Continuar".
+export function AccommodationStep({ countryCode, cityName, value, onChange, onBack, onNext, onSkip }: Props) {
   return (
     <WizardShell
       question="¿Desde dónde empieza cada día?"
       onBack={onBack}
       onNext={onNext}
       extraAction={
-        <button type="button" className="trip-form-cancel" onClick={() => onChange({ type: "unknown" })}>
+        <button type="button" className="trip-form-cancel" onClick={onSkip}>
           Omitir por ahora
         </button>
       }

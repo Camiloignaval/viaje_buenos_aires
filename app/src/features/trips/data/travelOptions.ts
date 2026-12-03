@@ -26,6 +26,25 @@ export const TRAVEL_REASON_OPTIONS: TravelOption[] = [
   { value: "work", emoji: "💼", label: "Trabajo" },
   { value: "studies", emoji: "🎓", label: "Estudios" },
   { value: "first_time", emoji: "🌎", label: "Primera vez" },
+  { value: "anniversary", emoji: "💍", label: "Aniversario" },
+  { value: "other", emoji: "✨", label: "Otro motivo" },
+];
+
+export const MAX_TRAVELER_NAMES = 8;
+export const TRAVELER_NAME_MAX_LENGTH = 40;
+export const SPECIAL_OCCASION_NOTE_MAX_LENGTH = 140;
+
+export const SPECIAL_OCCASION_OPTIONS: TravelOption[] = [
+  { value: "birthday", emoji: "🎂", label: "Un cumpleaños" },
+  { value: "anniversary", emoji: "🥂", label: "Un aniversario" },
+  { value: "proposal", emoji: "💍", label: "Una propuesta" },
+  { value: "other", emoji: "✨", label: "Otra fecha especial" },
+];
+
+export const TRAVEL_PACE_OPTIONS: TravelOption[] = [
+  { value: "slow", emoji: "🌙", label: "Con calma", description: "Pocos planes por día y tiempo para quedarse." },
+  { value: "balanced", emoji: "⚖️", label: "Equilibrado", description: "Un poco de todo, sin correr." },
+  { value: "intense", emoji: "⚡", label: "Aprovechar cada minuto", description: "Días llenos, de la mañana a la noche." },
 ];
 
 export const TRAVEL_STYLE_OPTIONS: TravelOption[] = [
@@ -93,4 +112,12 @@ export function styleLabels(values: string[] | undefined): string[] {
 
 export function budgetStyleLabel(value: string | undefined): string | undefined {
   return findOption(TRAVEL_BUDGET_STYLE_OPTIONS, value)?.label;
+}
+
+export function specialOccasionLabel(value: string | undefined): string | undefined {
+  return findOption(SPECIAL_OCCASION_OPTIONS, value)?.label;
+}
+
+export function travelPaceLabel(value: string | undefined): string | undefined {
+  return findOption(TRAVEL_PACE_OPTIONS, value)?.label;
 }

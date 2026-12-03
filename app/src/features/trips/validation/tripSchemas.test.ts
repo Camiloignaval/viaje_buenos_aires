@@ -110,4 +110,45 @@ describe("tripWizardSchema", () => {
     );
     expect(withBudget.success).toBe(true);
   });
+
+  it("acepta los motivos aniversario y otro", () => {
+    expect(tripWizardSchema.safeParse(validPayload({ travelReason: "anniversary" })).success).toBe(true);
+    expect(tripWizardSchema.safeParse(validPayload({ travelReason: "other" })).success).toBe(true);
+  });
+
+  it("personas: solo enteros entre 1 y 50", () => {
+    expect(tripWizardSchema.safeParse(validPayload({ expectedTravelers: 2.5 })).success).toBe(false);
+    expect(tripWizardSchema.safeParse(validPayload({ expectedTravelers: 51 })).success).toBe(false);
+    expect(tripWizardSchema.safeParse(validPayload({ expectedTravelers: 50 })).success).toBe(true);
+  });
+
+  it("travelerNames: opcional, hasta 8, ≤40 caracteres y nunca más que personas", () => {
+    expect(tripWizardSchema.safeParse(validPayload({ travelerNames: ["Ana", "Tomás"] })).success).toBe(true);
+    expect(tripWizardSchema.safeParse(validPayload({ travelerNames: ["Ana", "Tomás", "Luz"] })).success).toBe(false);
+    expect(tripWizardSchema.safeParse(validPayload({ travelerNames: ["a".repeat(41)] })).success).toBe(false);
+    expect(
+      tripWizardSchema.safeParse(validPayload({ expectedTravelers: 10, travelerNames: Array(9).fill("Ana") })).success,
+    ).toBe(false);
+  });
+
+  it("specialOccasion: tipo conocido, fecha dentro del viaje y nota ≤140", () => {
+    const ok = validPayload({ specialOccasion: { kind: "birthday", date: "2026-07-19", note: "Cumple de Ana" } });
+    expect(tripWizardSchema.safeParse(ok).success).toBe(true);
+    expect(tripWizardSchema.safeParse(validPayload({ specialOccasion: { kind: "proposal" } })).success).toBe(true);
+
+    const outside = tripWizardSchema.safeParse(validPayload({ specialOccasion: { kind: "birthday", date: "2026-07-25" } }));
+    expect(outside.success).toBe(false);
+    if (!outside.success) {
+      expect(outside.error.issues[0].message).toBe("La fecha especial tiene que estar dentro del viaje.");
+    }
+    expect(tripWizardSchema.safeParse(validPayload({ specialOccasion: { kind: "wedding" } })).success).toBe(false);
+    expect(
+      tripWizardSchema.safeParse(validPayload({ specialOccasion: { kind: "other", note: "x".repeat(141) } })).success,
+    ).toBe(false);
+  });
+
+  it("travelPace: slow, balanced o intense", () => {
+    expect(tripWizardSchema.safeParse(validPayload({ travelPace: "slow" })).success).toBe(true);
+    expect(tripWizardSchema.safeParse(validPayload({ travelPace: "turbo" })).success).toBe(false);
+  });
 });

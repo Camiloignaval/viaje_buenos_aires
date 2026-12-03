@@ -68,7 +68,7 @@ export function AlaiaTimePicker({ id, label, value, cityName, onConfirm, initial
     <section className="datetime-selector-block">
       <p className="datetime-selector-label">{label}</p>
       <p className={`datetime-selector-value datetime-selector-time${value ? "" : " is-empty"}`}>
-        {value || "Elegí una hora"}
+        {value || "Elige una hora"}
       </p>
       {cityName && <p className="datetime-timezone-hint">Hora de {cityName}</p>}
       <button
@@ -84,7 +84,7 @@ export function AlaiaTimePicker({ id, label, value, cityName, onConfirm, initial
       {open && (
         <AlaiaPickerDialog
           id={`${id}-dialog`}
-          title="Elegí la hora"
+          title="Elige la hora"
           onClose={() => setOpen(false)}
           initialFocusSelector={`[data-time-hour="${draftHour}"]`}
         >

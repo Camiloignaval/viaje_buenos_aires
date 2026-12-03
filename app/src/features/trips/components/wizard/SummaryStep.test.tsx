@@ -33,7 +33,45 @@ describe("SummaryStep", () => {
     expect(
       screen.getByRole("heading", { name: "Creo que ya empiezo a conocer esta historia." }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Comenzar esta historia →" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Crear este viaje →" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Comenzar esta historia/ })).not.toBeInTheDocument();
+  });
+
+  it("es honesta: la historia se prepara después y se avisa por correo", () => {
+    render(<SummaryStep data={FILLED} onEditStep={() => {}} onBack={() => {}} onBegin={() => {}} />);
+    expect(
+      screen.getByText("Vamos a preparar su historia con cuidado. Les avisaremos por correo cuando esté lista."),
+    ).toBeInTheDocument();
+  });
+
+  it("muestra nombres, fecha especial y ritmo solo cuando se completaron", async () => {
+    const user = userEvent.setup();
+    const onEditStep = vi.fn();
+    const { rerender } = render(
+      <SummaryStep data={FILLED} onEditStep={onEditStep} onBack={() => {}} onBegin={() => {}} />,
+    );
+    expect(screen.queryByRole("button", { name: /Editar nombres/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Editar fecha especial/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Editar ritmo/ })).not.toBeInTheDocument();
+
+    rerender(
+      <SummaryStep
+        data={{
+          ...FILLED,
+          travelerNames: ["Ana", " Tomás "],
+          specialOccasion: { kind: "anniversary", date: "2026-07-19", note: "Cinco años" },
+          travelPace: "slow",
+        }}
+        onEditStep={onEditStep}
+        onBack={() => {}}
+        onBegin={() => {}}
+      />,
+    );
+    expect(screen.getByText("Ana y Tomás")).toBeInTheDocument();
+    expect(screen.getByText(/Un aniversario, el 19 de julio de 2026 · “Cinco años”/)).toBeInTheDocument();
+    expect(screen.getByText("Con calma")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Editar fecha especial/ }));
+    expect(onEditStep).toHaveBeenCalledWith("occasion");
   });
 
   it("se lee como portada: destino, fechas, personas, compañía, motivo, estilo y forma de vivir el viaje", () => {
@@ -44,6 +82,17 @@ describe("SummaryStep", () => {
     expect(screen.getByText("Luna de miel")).toBeInTheDocument();
     expect(screen.getByText("Romántico · Gastronómico")).toBeInTheDocument();
     expect(screen.getByText("Con equilibrio")).toBeInTheDocument();
+  });
+
+  it("no repite la región cuando se llama igual que la ciudad", () => {
+    const lisboa: WizardData = {
+      ...FILLED,
+      country: { code: "PT", name: "Portugal" },
+      city: { ...FILLED.city!, id: "pt-1", name: "Lisboa", adminName: "Lisboa", countryCode: "PT", countryName: "Portugal" },
+    };
+    render(<SummaryStep data={lisboa} onEditStep={() => {}} onBack={() => {}} onBegin={() => {}} />);
+    expect(screen.getByText("Lisboa, Portugal")).toBeInTheDocument();
+    expect(screen.queryByText(/Lisboa, Lisboa/)).not.toBeInTheDocument();
   });
 
   it("muestra las fechas en formato humano, nunca ISO crudo", () => {

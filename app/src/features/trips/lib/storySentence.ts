@@ -4,8 +4,12 @@
 // la forma de vivir el viaje arman una segunda — la combinatoria hace que se
 // sienta mucho más personal, pero sigue siendo 100% determinística (mismo
 // input, siempre la misma frase).
+//
+// Neutral en moneda y región: Alaia acompaña viajes a cualquier país, así que
+// ninguna frase asume pesos, un país de origen ni modismos locales marcados.
 const REASON_PHRASES: Record<string, string> = {
   honeymoon: "el comienzo de una vida juntos",
+  anniversary: "un aniversario que merece celebrarse con calma",
   birthday: "un cumpleaños para recordar",
   vacation: "un descanso que se lo merecen",
   celebration: "una celebración que vale la pena vivir a fondo",
@@ -13,11 +17,12 @@ const REASON_PHRASES: Record<string, string> = {
   work: "una oportunidad que también merece ser disfrutada",
   studies: "un capítulo de aprendizaje fuera de casa",
   first_time: "una primera vez que no se olvida",
+  other: "un viaje con un motivo muy propio",
 };
 
 // Motivos "prácticos" cambian el esqueleto de la primera oración (no solo el
-// contenido): no es una historia que "empieza", es un viaje que "van a
-// compartir" — un tono distinto, no solo un slot distinto.
+// contenido): no es una historia que "empieza", es un viaje "compartido" — un
+// tono distinto, no solo un slot distinto.
 const PRACTICAL_REASONS = new Set(["work", "studies", "vacation"]);
 
 const COMPANION_PHRASES: Record<string, string> = {
@@ -25,9 +30,12 @@ const COMPANION_PHRASES: Record<string, string> = {
   family: "toda la familia, sumando un capítulo más",
   friends: "un grupo de amigos que decidió vivirlo junto",
   coworkers: "un equipo que también sabe parar y disfrutar",
-  solo: "tú, con todo el tiempo del mundo para descubrir",
   other: "un grupo que decidió emprender esto juntos",
 };
+
+// Viajar solo cambia la gramática (tú, no ustedes): plantillas propias en vez
+// de forzar "con tú" o "lo van a compartir tú".
+const SOLO = "solo";
 
 const STYLE_TONE: Record<string, string> = {
   romantic: "muy de a dos, casi como una postal",
@@ -41,10 +49,16 @@ const STYLE_TONE: Record<string, string> = {
   shopping: "con tiempo también para recorrer vitrinas",
 };
 
+const STYLE_TONE_SOLO: Record<string, string> = {
+  romantic: "con un aire romántico, casi como una postal",
+  relaxed: "sin apuro, a tu propio ritmo",
+  photographic: "buscando esos instantes que vas a querer recordar",
+};
+
 const BUDGET_STYLE_CLOSE: Record<string, string> = {
   carefree: "Sin pensar demasiado en los números: solo en disfrutarlo.",
-  balanced: "Buscando siempre el equilibrio entre disfrutar y cuidar cada peso.",
-  simple: "Yendo a lo esencial, sin vueltas.",
+  balanced: "Buscando siempre el equilibrio entre disfrutar y cuidar cada gasto.",
+  simple: "Yendo a lo esencial, sin complicaciones.",
   defined: "Con todo pensado de antemano, para vivirlo con tranquilidad.",
 };
 
@@ -59,12 +73,19 @@ interface StorySentenceInput {
 
 function buildFirstSentence(reasonKey?: string | null, companionsKey?: string | null): string {
   const reason = reasonKey ? REASON_PHRASES[reasonKey] : undefined;
-  const companions = companionsKey ? COMPANION_PHRASES[companionsKey] : undefined;
+  const isPractical = Boolean(reasonKey && PRACTICAL_REASONS.has(reasonKey));
 
-  if (reason && companions) {
-    if (reasonKey && PRACTICAL_REASONS.has(reasonKey)) {
-      return `Creo que este viaje va a ser ${reason}, y lo van a compartir ${companions}.`;
+  if (companionsKey === SOLO) {
+    if (reason && isPractical) {
+      return `Creo que este viaje va a ser ${reason}, y lo vas a vivir con todo el tiempo del mundo para descubrir.`;
     }
+    if (reason) return `Creo que este será ${reason}, solo para ti y con todo el tiempo del mundo para descubrir.`;
+    return "Creo que esta historia la escribes tú, con todo el tiempo del mundo para descubrir.";
+  }
+
+  const companions = companionsKey ? COMPANION_PHRASES[companionsKey] : undefined;
+  if (reason && companions) {
+    if (isPractical) return `Creo que este viaje va a ser ${reason}, compartido con ${companions}.`;
     return `Creo que este será ${reason}, con ${companions}.`;
   }
   if (reason) return `Creo que este será ${reason}.`;
@@ -72,18 +93,25 @@ function buildFirstSentence(reasonKey?: string | null, companionsKey?: string | 
   return FALLBACK_SENTENCE;
 }
 
-function buildStyleClause(styles?: string[] | null): string | undefined {
-  const tones = (styles ?? []).map((style) => STYLE_TONE[style]).filter(Boolean);
+function buildStyleClause(styles: string[] | null | undefined, solo: boolean): string | undefined {
+  const tones = (styles ?? [])
+    .map((style) => (solo ? (STYLE_TONE_SOLO[style] ?? STYLE_TONE[style]) : STYLE_TONE[style]))
+    .filter(Boolean);
   if (tones.length === 0) return undefined;
   return tones.join(" y ");
 }
 
-function buildSecondSentence(styles?: string[] | null, budgetStyleKey?: string | null): string | undefined {
-  const styleTone = buildStyleClause(styles);
+function buildSecondSentence(
+  styles: string[] | null | undefined,
+  budgetStyleKey: string | null | undefined,
+  solo: boolean,
+): string | undefined {
+  const styleTone = buildStyleClause(styles, solo);
   const budgetClose = budgetStyleKey ? BUDGET_STYLE_CLOSE[budgetStyleKey] : undefined;
+  const lead = solo ? "Algo me dice que vas a vivirla" : "Algo me dice que van a vivirla";
 
-  if (styleTone && budgetClose) return `Algo me dice que van a vivirla ${styleTone}. ${budgetClose}`;
-  if (styleTone) return `Algo me dice que van a vivirla ${styleTone}.`;
+  if (styleTone && budgetClose) return `${lead} ${styleTone}. ${budgetClose}`;
+  if (styleTone) return `${lead} ${styleTone}.`;
   return budgetClose;
 }
 
@@ -96,6 +124,6 @@ export function buildStorySentence({
   const first = buildFirstSentence(travelReason, travelCompanions);
   if (first === FALLBACK_SENTENCE) return first;
 
-  const second = buildSecondSentence(travelStyle, travelBudgetStyle);
+  const second = buildSecondSentence(travelStyle, travelBudgetStyle, travelCompanions === SOLO);
   return second ? `${first} ${second}` : first;
 }
