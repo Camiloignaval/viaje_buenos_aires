@@ -7,28 +7,15 @@
 // funcionar 100% local sin backend configurado. Cada handler de `api/alaia/*`
 // llama a `isAlaiaBackendConfigured()` primero y responde 503 si falta.
 
-import { MongoClient } from 'mongodb';
+import { getSharedMongoClient } from './mongodb.js';
 
 export function isAlaiaBackendConfigured() {
   return Boolean(process.env.MONGODB_URI);
 }
 
-let clientPromise = null;
-
-function getClientPromise() {
-  if (!clientPromise) {
-    clientPromise = globalThis._alaiaMongoClientPromise;
-  }
-  if (!clientPromise) {
-    const client = new MongoClient(process.env.MONGODB_URI);
-    clientPromise = client.connect();
-    globalThis._alaiaMongoClientPromise = clientPromise;
-  }
-  return clientPromise;
-}
-
+// Mismo MongoClient que el resto del backend (ver lib/mongodb.js).
 async function getDb() {
-  const client = await getClientPromise();
+  const client = await getSharedMongoClient(process.env.MONGODB_URI);
   return client.db();
 }
 
