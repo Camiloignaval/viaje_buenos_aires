@@ -34,8 +34,14 @@ export async function adminRequest(path, { token, method = 'GET', body, fetchImp
   return payload;
 }
 
-export function listPendingTrips(options) {
-  return adminRequest('/api/admin/trips?storyStatus=requested', options);
+// Pendientes = viajes sin historia + viajes cuya historia quedó desalineada
+// porque el viajero cambió las fechas (needs-update).
+export async function listPendingTrips(options) {
+  const [requested, needsUpdate] = await Promise.all([
+    adminRequest('/api/admin/trips?storyStatus=requested', options),
+    adminRequest('/api/admin/trips?storyStatus=needs-update', options),
+  ]);
+  return { trips: [...(needsUpdate?.trips ?? []), ...(requested?.trips ?? [])] };
 }
 
 export function getTripBrief(tripId, options) {
