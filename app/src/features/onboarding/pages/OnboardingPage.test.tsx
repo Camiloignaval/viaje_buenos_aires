@@ -54,7 +54,7 @@ describe("OnboardingPage", () => {
     expect(
       await screen.findByRole("heading", { name: "¿Cómo quieres que te llamemos?" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("¿Desde dónde viajás?")).not.toBeInTheDocument();
+    expect(screen.queryByText("¿Desde dónde viajas?")).not.toBeInTheDocument();
   });
 
   it("no deja continuar sin nombre, y avanza al país al completarlo", async () => {
@@ -67,7 +67,7 @@ describe("OnboardingPage", () => {
     expect(nextButton).toBeEnabled();
     await user.click(nextButton);
 
-    expect(await screen.findByRole("heading", { name: "¿Desde dónde viajás?" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "¿Desde dónde viajas?" })).toBeInTheDocument();
   });
 
   it("volver desde país conserva el nombre ya escrito", async () => {
@@ -75,7 +75,7 @@ describe("OnboardingPage", () => {
     renderPage();
     await user.type(await screen.findByLabelText("Nombre"), "Kari");
     await user.click(screen.getByRole("button", { name: "Continuar →" }));
-    await screen.findByRole("heading", { name: "¿Desde dónde viajás?" });
+    await screen.findByRole("heading", { name: "¿Desde dónde viajas?" });
 
     await user.click(screen.getByRole("button", { name: "← Volver" }));
     expect(await screen.findByLabelText("Nombre")).toHaveValue("Kari");
@@ -91,7 +91,7 @@ describe("OnboardingPage", () => {
     await user.type(await screen.findByLabelText("Nombre"), "Kari");
     await user.click(screen.getByRole("button", { name: "Continuar →" }));
 
-    await screen.findByRole("heading", { name: "¿Desde dónde viajás?" });
+    await screen.findByRole("heading", { name: "¿Desde dónde viajas?" });
     await user.type(screen.getByLabelText("País de residencia"), "Chile");
     await user.click(await screen.findByRole("button", { name: /Chile/ }));
     await user.click(screen.getByRole("button", { name: "Continuar →" }));

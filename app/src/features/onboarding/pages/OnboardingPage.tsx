@@ -69,7 +69,7 @@ export default function OnboardingPage() {
 
   return (
     <WizardShell
-      question="¿Desde dónde viajás?"
+      question="¿Desde dónde viajas?"
       onBack={() => setStep("name")}
       onNext={handleSubmit}
       nextLabel="Continuar →"

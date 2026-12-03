@@ -224,7 +224,7 @@ export const GALLERY_STATES: Record<string, GalleryState> = {
         <EmailStep
           defaultEmail="agus@ejemplo.com"
           submitting={false}
-          submitError="No pudimos enviar el código. Intentá nuevamente."
+          submitError="No pudimos enviar el código. Inténtalo nuevamente."
           onSubmit={noop}
         />
       </EntranceFrame>
@@ -251,7 +251,7 @@ export const GALLERY_STATES: Record<string, GalleryState> = {
         <CodeStep
           email="agus@ejemplo.com"
           submitting={false}
-          submitError="El código no es correcto. Intentá nuevamente."
+          submitError="El código no es correcto. Inténtalo nuevamente."
           onSubmit={noop}
           onUseAnotherEmail={noop}
         />
@@ -406,7 +406,7 @@ export const GALLERY_STATES: Record<string, GalleryState> = {
   "onboarding-country": {
     label: "Alaia · onboarding (país)",
     render: () => (
-      <WizardShell question="¿Desde dónde viajás?" onBack={noop} onNext={noop} nextDisabled={false}>
+      <WizardShell question="¿Desde dónde viajas?" onBack={noop} onNext={noop} nextDisabled={false}>
         <CountryCombobox label="País de residencia" value={null} onChange={noop} autoFocus />
       </WizardShell>
     ),

@@ -59,7 +59,7 @@ export function LoginForm() {
               email={email}
               submitting={verify.isPending}
               submitError={
-                verify.isError ? "El código no es correcto. Intentá nuevamente." : null
+                verify.isError ? "El código no es correcto. Inténtalo nuevamente." : null
               }
               onSubmit={handleCode}
               onUseAnotherEmail={useAnotherEmail}
@@ -70,7 +70,7 @@ export function LoginForm() {
               submitting={request.isPending}
               submitError={
                 request.isError
-                  ? "No pudimos enviar el código. Intentá nuevamente."
+                  ? "No pudimos enviar el código. Inténtalo nuevamente."
                   : null
               }
               onSubmit={handleEmail}
